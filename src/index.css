@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-editorial {
+    font-family: 'Instrument Serif', Georgia, serif;
+  }
+
+  .font-syne {
+    font-family: 'Syne', sans-serif;
+  }
+
+  .font-grotesk {
+    font-family: 'Space Grotesk', sans-serif;
+  }
+
+  .font-mono-tech {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+/* Subtle luxury film grain overlay */
+.film-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.5);
+}
+
+/* Kinetic marquee animation */
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Subtle city surface textures */
+.pattern-jaipur {
+  background-image: radial-gradient(rgba(184, 59, 72, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.pattern-tokyo {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.pattern-goa {
+  background-image: radial-gradient(rgba(10, 123, 131, 0.06) 1.2px, transparent 1.2px);
+  background-size: 26px 26px;
+}
+
+.pattern-mumbai {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(229, 169, 60, 0.035) 0px,
+    rgba(229, 169, 60, 0.035) 1px,
+    transparent 1px,
+    transparent 28px
+  );
+}
+
+.pattern-bengaluru {
+  background-image: radial-gradient(rgba(30, 77, 56, 0.06) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.pattern-paris {
+  background-image: linear-gradient(to right, rgba(110, 26, 50, 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* Editorial map tile treatments (zero API key watermarks) */
+.map-tiles-editorial {
+  filter: saturate(0.82) contrast(0.96) brightness(1.02);
+}
+
+.map-tiles-dark {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(0.65);
+}
+
+/* Refined Leaflet tooltips */
+.leaflet-tooltip {
+  border-radius: 14px !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  background: rgba(15, 17, 26, 0.9) !important;
+  color: #f8fafc !important;
+  backdrop-filter: blur(10px);
+  padding: 8px 12px !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25) !important;
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+}
+.leaflet-tooltip-top:before {
+  border-top-color: rgba(15, 17, 26, 0.9) !important;
+}
