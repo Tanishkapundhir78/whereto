@@ -142,16 +142,21 @@ export const PlaceCard: React.FC<Props> = ({
           {place.summaryReason}
         </p>
 
-        <div className={`pt-2 border-t flex items-center justify-between text-sm ${theme.border} ${theme.textMuted}`}>
-          <span className="font-semibold text-[var(--wt-text)]">
+        <div className={`pt-2 border-t flex items-center justify-between gap-2 text-sm ${theme.border} ${theme.textMuted}`}>
+          <span className="font-semibold text-[var(--wt-text)] shrink-0">
             ~{place.currencySymbol}
             {place.avgCostPerPerson}
             <span className={`font-normal ${theme.textMuted}`}> / person</span>
           </span>
 
-          <span className="inline-flex items-center gap-1 font-medium">
+          <span
+            title={`${place.distanceKm} km ${place.distanceFromLabel} (${place.travelTimeText})`}
+            className="inline-flex items-center gap-1 font-medium truncate"
+          >
             <MapPin className="w-3.5 h-3.5 shrink-0 text-[#E05A47]" />
-            {place.distanceKm} km
+            <span className="truncate">
+              ~{place.distanceKm} km · {place.distanceFromLabel.replace(/^from /, '')}
+            </span>
           </span>
         </div>
       </div>

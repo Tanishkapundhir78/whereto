@@ -12,7 +12,7 @@ import {
   TimeOfDay,
   WeatherCondition,
 } from '../shared/types';
-import { getStore, saveStore } from './store';
+import { addDiscoveredPlaces, getStore, saveStore } from './store';
 import {
   generatePersonalizedOuting,
   pickSurprisePlace,
@@ -22,6 +22,7 @@ import {
   discoverCityFromCoordinates,
   discoverNewCityAndPlaces,
   fetchLiveWeather,
+  fetchOverpassPlacesForCity,
   getAutoSchedulerMeta,
   runScheduledAutoDiscovery,
   startAutoDiscoveryScheduler,
@@ -70,10 +71,22 @@ app.get('/api/weather', async (req, res) => {
 });
 
 // GET /api/places - Real-Time Outing Intelligence filtered & scored recommendations (>= 3.0 strictly)
-app.get('/api/places', (req, res) => {
+app.get('/api/places', async (req, res) => {
   const store = getStore();
   const citySlug = String(req.query.city || 'jaipur');
   const cityMeta = store.cities.find((c) => c.slug === citySlug);
+
+  // If this city has no hand-curated spots yet, fetch real named places live from OpenStreetMap Overpass!
+  if (cityMeta && !store.places.some((p) => p.citySlug === citySlug)) {
+    try {
+      const liveOsmPlaces = await fetchOverpassPlacesForCity(cityMeta);
+      if (liveOsmPlaces.length > 0) {
+        addDiscoveredPlaces(cityMeta, liveOsmPlaces, 'auto-osm');
+      }
+    } catch {
+      // keep empty gracefully if Overpass is busy
+    }
+  }
 
   const minRating = Math.max(3.0, Number(req.query.minRating || 3.0));
   const places = scoreAndFilterPlaces(store.places, cityMeta, {

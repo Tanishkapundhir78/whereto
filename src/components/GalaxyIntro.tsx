@@ -80,10 +80,10 @@ const PREVIEW_CARDS = [
   },
   {
     city: 'Udaipur · Rajasthan',
-    title: 'Lake Pichola Sunset Terrace',
-    reason: 'Golden hour + romantic + ₹680',
-    rating: '4.8',
-    photo: 'https://images.unsplash.com/photo-1585135497273-1a86b09fe70e?auto=format&fit=crop&w=800&q=80',
+    title: 'Upre by 1559 AD (Lake Pichola)',
+    reason: 'Golden hour + lakefront terrace + ₹950',
+    rating: '4.7',
+    photo: 'https://images.unsplash.com/photo-1695956353120-54ce5e91632b?auto=format&fit=crop&w=800&q=80',
   },
   {
     city: 'Goa · Konkan Coast',

@@ -34,7 +34,7 @@ const SLIDE_HIGHLIGHTS = [
     slug: 'udaipur',
     mood: 'Lake Pichola Dusk Terraces',
     rating: '4.8★',
-    photo: 'https://images.unsplash.com/photo-1585135497273-1a86b09fe70e?auto=format&fit=crop&w=800&q=80',
+    photo: 'https://images.unsplash.com/photo-1695956353120-54ce5e91632b?auto=format&fit=crop&w=800&q=80',
   },
   {
     city: 'Mumbai · Maharashtra',

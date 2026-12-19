@@ -38,7 +38,10 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
+  const straightKm = R * c;
+  // Road-adjusted factor: city roads in India average ~1.38x straight-line distance
+  const roadMultiplier = straightKm <= 120 ? 1.38 : 1.22;
+  return Math.round(straightKm * roadMultiplier * 10) / 10;
 }
 
 export function formatTravelTime(distanceKm: number): string {

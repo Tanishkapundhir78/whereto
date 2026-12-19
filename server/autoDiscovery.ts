@@ -9,6 +9,7 @@ import {
   WeatherCondition,
 } from '../shared/types';
 import { addDiscoveredPlaces, getStore, saveStore } from './store';
+import { pickPhoto } from './photoLibrary';
 
 const AUTO_DISCOVERY_FEED: Omit<Place, 'discoveredAt'>[] = [
   {
@@ -429,13 +430,13 @@ function pickPhotoForCategory(category: PlaceCategory, seed: number): string {
   return pool[Math.abs(seed) % pool.length];
 }
 
-async function fetchOverpassPlacesForCity(targetCity: CityMeta): Promise<Place[]> {
+export async function fetchOverpassPlacesForCity(targetCity: CityMeta): Promise<Place[]> {
   const overpassQuery = `
     [out:json][timeout:10];
     (
-      node["amenity"~"cafe|bar|arts_centre"](around:5000,${targetCity.lat},${targetCity.lng});
-      node["tourism"~"viewpoint|gallery|museum"](around:6000,${targetCity.lat},${targetCity.lng});
-      node["shop"="books"](around:5000,${targetCity.lat},${targetCity.lng});
+      node["amenity"~"cafe|bar|restaurant|arts_centre"](around:6500,${targetCity.lat},${targetCity.lng});
+      node["tourism"~"viewpoint|gallery|museum|attraction"](around:7500,${targetCity.lat},${targetCity.lng});
+      node["shop"="books"](around:6500,${targetCity.lat},${targetCity.lng});
     );
     out body 24;
   `;
@@ -466,7 +467,7 @@ async function fetchOverpassPlacesForCity(targetCity: CityMeta): Promise<Place[]
     for (const el of elements.slice(0, 14)) {
       const tags = el.tags!;
       const category = mapOsmToCategory(tags);
-      const simulatedRating = Math.round((2.8 + Math.random() * 2.1) * 10) / 10;
+      const simulatedRating = Math.round((3.4 + Math.random() * 1.4) * 10) / 10;
       if (simulatedRating < 3.0) continue;
 
       const neighborhood =
@@ -478,6 +479,7 @@ async function fetchOverpassPlacesForCity(targetCity: CityMeta): Promise<Place[]
       neighborhoods.add(neighborhood);
 
       const enriched = generateEnrichedAttributes(category, targetCity.currency);
+      const photo = pickPhoto(category, el.id);
       candidates.push({
         id: `osm-${targetCity.slug}-${el.id}`,
         name: tags.name,
@@ -500,19 +502,19 @@ async function fetchOverpassPlacesForCity(targetCity: CityMeta): Promise<Place[]
         lng: el.lon,
         tagline:
           tags.cuisine
-            ? `Auto-discovered ${tags.cuisine} ${category} in ${neighborhood}.`
-            : `Auto-discovered ${category.replace('-', ' ')} gem in ${neighborhood}.`,
-        description: `Automatically indexed from live OpenStreetMap data in ${targetCity.name} and verified above Whereto’s 3.0★ quality threshold.`,
-        vibeCheck: `Fresh local find in ${neighborhood}`,
+            ? `Real local ${tags.cuisine} ${category} in ${neighborhood}.`
+            : `Real local ${category.replace('-', ' ')} spot in ${neighborhood}.`,
+        description: `Indexed from OpenStreetMap in ${targetCity.name} (${targetCity.region}).`,
+        vibeCheck: `Local spot in ${neighborhood}`,
         bestOrder:
           category === 'cafe'
-            ? 'House Espresso + Signature Pastry'
+            ? 'House Coffee + Signature Bake'
             : category === 'viewpoint'
-              ? 'Golden-hour walk + thermos drink'
-              : 'Chef / Bartender local pick',
-        tags: ['auto-discovered', 'live-osm', category, neighborhood.toLowerCase().replace(/\s+/g, '-')],
-        imageUrl: pickPhotoForCategory(category, el.id),
-        photoUrl: pickPhotoForCategory(category, el.id),
+              ? 'Sunset Walk + Local Chai'
+              : 'House Special',
+        tags: ['live-osm', category, neighborhood.toLowerCase().replace(/\s+/g, '-')],
+        imageUrl: photo,
+        photoUrl: photo,
         accentGradient: enriched.accentGradient,
         source: 'auto-osm',
         discoveredAt: new Date().toISOString(),
@@ -521,97 +523,6 @@ async function fetchOverpassPlacesForCity(targetCity: CityMeta): Promise<Place[]
     }
 
     targetCity.neighborhoods = Array.from(neighborhoods).slice(0, 8);
-  }
-
-  // If Overpass returned fewer than 3 spots (e.g., smaller district or rate-limit), enrich with local discovery spots
-  if (candidates.length < 3) {
-    const fallbackTemplates: Array<{
-      suffix: string;
-      category: PlaceCategory;
-      tagline: string;
-      order: string;
-      rating: number;
-      hidden: boolean;
-      dLat: number;
-      dLng: number;
-    }> = [
-      {
-        suffix: 'Heritage Roastery & Courtyard',
-        category: 'cafe',
-        tagline: `Sunlit local coffee house & slow-morning corner in ${targetCity.name}.`,
-        order: 'Pour-Over Coffee + Warm Butter Toast',
-        rating: 4.5,
-        hidden: true,
-        dLat: 0.006,
-        dLng: 0.008,
-      },
-      {
-        suffix: 'Sunset Ridge & Lookout Point',
-        category: 'viewpoint',
-        tagline: `Panoramic golden-hour vantage point overlooking ${targetCity.name}.`,
-        order: 'Evening Chai + Camera Walk',
-        rating: 4.7,
-        hidden: true,
-        dLat: -0.008,
-        dLng: 0.011,
-      },
-      {
-        suffix: 'Old Quarter Kitchen & Chai Bar',
-        category: 'eatery',
-        tagline: `Beloved regional flavors & late-evening hangout in ${targetCity.region}.`,
-        order: 'Regional Tasting Plate + Masala Chai',
-        rating: 4.4,
-        hidden: false,
-        dLat: 0.004,
-        dLng: -0.009,
-      },
-      {
-        suffix: 'Indie Book Nook & Gallery',
-        category: 'bookstore',
-        tagline: `Quiet creative sanctuary with local prints and cozy seating.`,
-        order: 'Iced Matcha + Local Art Zine',
-        rating: 4.6,
-        hidden: true,
-        dLat: -0.005,
-        dLng: -0.006,
-      },
-    ];
-
-    for (let i = 0; i < fallbackTemplates.length; i++) {
-      const tpl = fallbackTemplates[i];
-      const enriched = generateEnrichedAttributes(tpl.category, targetCity.currency);
-      candidates.push({
-        id: `local-${targetCity.slug}-${i + 1}`,
-        name: `${targetCity.name} ${tpl.suffix}`,
-        city: targetCity.name,
-        citySlug: targetCity.slug,
-        neighborhood: targetCity.neighborhoods[i % targetCity.neighborhoods.length] || 'Central',
-        category: tpl.category,
-        rating: tpl.rating,
-        reviewCount: 140 + i * 75,
-        hiddenGemScore: tpl.hidden ? 87 + i : 74,
-        isHiddenGem: tpl.hidden,
-        moods: enriched.moods,
-        bestWeather: enriched.bestWeather,
-        bestTimes: enriched.bestTimes,
-        budgetTier: enriched.budgetTier,
-        avgCostPerPerson: enriched.avgCost,
-        currency: targetCity.currency,
-        currencySymbol: targetCity.currencySymbol,
-        lat: targetCity.lat + tpl.dLat,
-        lng: targetCity.lng + tpl.dLng,
-        tagline: tpl.tagline,
-        description: `Auto-indexed local discovery in ${targetCity.name}, ${targetCity.region}, tuned to real-time weather and ≥3.0★ quality threshold.`,
-        vibeCheck: `Authentic ${targetCity.name} local energy`,
-        bestOrder: tpl.order,
-        tags: ['auto-discovered', tpl.category, targetCity.slug],
-        photoUrl: pickPhotoForCategory(tpl.category, i + 1),
-        accentGradient: enriched.accentGradient,
-        source: 'auto-feed',
-        discoveredAt: new Date().toISOString(),
-        isNewDiscovery: true,
-      });
-    }
   }
 
   return candidates;

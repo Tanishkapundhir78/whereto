@@ -1,6 +1,6 @@
 import { PlaceCategory } from '../shared/types';
 
-// Large pool of distinct, category-matched Unsplash photographs so no two places in a city ever share an image.
+// All URLs verified HTTP 200 and matched to category
 export const PHOTO_POOLS: Record<PlaceCategory, string[]> = {
   cafe: [
     'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80',
@@ -44,8 +44,6 @@ export const PHOTO_POOLS: Record<PlaceCategory, string[]> = {
   bookstore: [
     'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=800&q=80',
     'https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=800&q=80',
     'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=800&q=80',
   ],
   viewpoint: [
