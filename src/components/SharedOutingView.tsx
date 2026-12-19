@@ -140,11 +140,22 @@ export const SharedOutingView: React.FC<Props> = ({
               className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${theme.border} ${theme.surface}`}
             >
               <div className="flex items-start gap-3.5">
-                <div className={`w-9 h-9 rounded-full ${theme.accentBg} text-white font-bold text-sm flex items-center justify-center shrink-0`}>
-                  {stop.order}
-                </div>
+                {stop.place.photoUrl ? (
+                  <img
+                    src={stop.place.photoUrl}
+                    alt={stop.place.name}
+                    className="w-16 h-16 rounded-2xl object-cover shrink-0 border border-white/15"
+                  />
+                ) : (
+                  <div className={`w-9 h-9 rounded-full ${theme.accentBg} text-white font-bold text-sm flex items-center justify-center shrink-0`}>
+                    {stop.order}
+                  </div>
+                )}
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold text-white ${theme.accentBg}`}>
+                      Stop {stop.order}
+                    </span>
                     <span className="font-mono-tech uppercase opacity-70">
                       {stop.slotLabel} · ~{stop.durationMinutes}m
                     </span>

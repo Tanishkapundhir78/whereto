@@ -315,11 +315,22 @@ export const OutingBuilderModal: React.FC<Props> = ({
                       className={`p-4 rounded-2xl border flex items-start justify-between gap-3 ${theme.border} ${theme.surface}`}
                     >
                       <div className="flex items-start gap-3">
-                        <div className={`w-8 h-8 rounded-full ${theme.accentBg} text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5`}>
-                          {stop.order}
-                        </div>
+                        {stop.place.photoUrl ? (
+                          <img
+                            src={stop.place.photoUrl}
+                            alt={stop.place.name}
+                            className="w-14 h-14 rounded-xl object-cover shrink-0 border border-white/15"
+                          />
+                        ) : (
+                          <div className={`w-8 h-8 rounded-full ${theme.accentBg} text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5`}>
+                            {stop.order}
+                          </div>
+                        )}
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold text-white ${theme.accentBg}`}>
+                              Stop {stop.order}
+                            </span>
                             <span className="text-[11px] font-mono-tech uppercase tracking-wider opacity-70">
                               {stop.slotLabel} · ~{stop.durationMinutes}m
                             </span>

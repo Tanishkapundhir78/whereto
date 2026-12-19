@@ -85,9 +85,11 @@ app.get('/api/places', (req, res) => {
     category: (req.query.category as PlaceCategory | 'any') || 'any',
     neighborhood: (req.query.neighborhood as string) || 'any',
     hiddenGemsOnly: req.query.hiddenGems === 'true',
+    strictContext: req.query.strictContext !== 'false',
     minRating,
     userLat: req.query.lat ? Number(req.query.lat) : undefined,
     userLng: req.query.lng ? Number(req.query.lng) : undefined,
+    userLocationLabel: req.query.originLabel ? String(req.query.originLabel) : undefined,
     search: req.query.q ? String(req.query.q) : undefined,
   });
 
@@ -107,9 +109,14 @@ app.get('/api/surprise', (req, res) => {
 
   const scored = scoreAndFilterPlaces(store.places, cityMeta, {
     citySlug,
+    mood: (req.query.mood as MoodTag | 'any') || 'any',
     weather: (req.query.weather as WeatherCondition) || undefined,
     timeOfDay: (req.query.time as TimeOfDay) || undefined,
+    userLat: req.query.lat ? Number(req.query.lat) : undefined,
+    userLng: req.query.lng ? Number(req.query.lng) : undefined,
+    userLocationLabel: req.query.originLabel ? String(req.query.originLabel) : undefined,
     minRating: 3.0,
+    strictContext: false,
   });
 
   const pick = pickSurprisePlace(scored, req.query.excludeId ? String(req.query.excludeId) : undefined);

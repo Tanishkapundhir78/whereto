@@ -21,9 +21,11 @@ export interface FilterCriteria {
   category?: PlaceCategory | 'any';
   neighborhood?: string | 'any';
   hiddenGemsOnly?: boolean;
+  strictContext?: boolean;
   minRating?: number; // clamped >= 3.0
   userLat?: number;
   userLng?: number;
+  userLocationLabel?: string;
   search?: string;
 }
 
@@ -39,22 +41,86 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
   return Math.round(R * c * 10) / 10;
 }
 
-const WEATHER_LABELS: Record<WeatherCondition, string> = {
-  sunny: 'sunlit skies',
-  rainy: 'rainy drizzle',
-  breezy: 'breezy evening air',
-  golden: 'golden-hour glow',
-  chilly: 'crisp chilly air',
-  cloudy: 'soft overcast skies',
+export function formatTravelTime(distanceKm: number): string {
+  if (distanceKm <= 1.2) {
+    return `~${Math.max(2, Math.round(distanceKm * 12))} min walk`;
+  }
+  if (distanceKm <= 35) {
+    return `~${Math.max(5, Math.round(distanceKm * 2.5))} min drive`;
+  }
+  if (distanceKm <= 220) {
+    const hrs = (distanceKm / 50).toFixed(1);
+    return `~${hrs} hr road trip`;
+  }
+  const flightHrs = Math.max(1, Math.round(distanceKm / 680) + 1);
+  return `~${flightHrs} hr flight`;
+}
+
+const WEATHER_SHORT: Record<WeatherCondition, string> = {
+  sunny: 'sunny',
+  rainy: 'rainy',
+  breezy: 'breezy',
+  golden: 'golden hour',
+  chilly: 'chilly',
+  cloudy: 'cloudy',
 };
 
-const TIME_LABELS: Record<TimeOfDay, string> = {
-  morning: 'morning start',
-  afternoon: 'afternoon vibe',
-  'golden-hour': 'golden hour',
-  night: 'night out',
-  'late-night': 'late-night hours',
+const TIME_SHORT: Record<TimeOfDay, string> = {
+  morning: 'morning',
+  afternoon: 'afternoon',
+  'golden-hour': 'sunset',
+  night: 'night',
+  'late-night': 'late night',
 };
+
+function computeBestTimeHint(place: Place): string {
+  if (place.bestTimes.includes('golden-hour')) {
+    return 'Go at 5:00 PM for sunset; crowds peak after 7:00 PM.';
+  }
+  if (place.bestTimes.includes('morning')) {
+    return 'Best between 8:30–11:00 AM for calm sunlight and easy seating.';
+  }
+  if (place.bestTimes.includes('late-night')) {
+    return 'Comes alive after 9:30 PM on Thu–Sun evenings.';
+  }
+  if (place.bestTimes.includes('afternoon')) {
+    return 'Quietest 2:00–5:00 PM before the evening rush.';
+  }
+  return 'Ideal around 7:30 PM for dinner and relaxed conversation.';
+}
+
+function buildSummaryReason(
+  place: Place,
+  criteria: FilterCriteria,
+  isWeatherIdeal: boolean,
+  isOpenNowLikely: boolean
+): string {
+  const parts: string[] = [];
+
+  if (criteria.mood && criteria.mood !== 'any' && place.moods.includes(criteria.mood)) {
+    const mLabel = criteria.mood.replace('-', ' ');
+    parts.push(mLabel.charAt(0).toUpperCase() + mLabel.slice(1));
+  } else if (place.moods[0]) {
+    const mLabel = place.moods[0].replace('-', ' ');
+    parts.push(mLabel.charAt(0).toUpperCase() + mLabel.slice(1));
+  }
+
+  if (criteria.weather && isWeatherIdeal) {
+    parts.push(WEATHER_SHORT[criteria.weather]);
+  } else if (criteria.timeOfDay && isOpenNowLikely) {
+    parts.push(TIME_SHORT[criteria.timeOfDay]);
+  }
+
+  const ceiling =
+    place.budgetTier === 'pocket'
+      ? `under ${place.currencySymbol}${place.currency === 'INR' ? '400' : Math.round(place.avgCostPerPerson * 1.2)}`
+      : place.budgetTier === 'mid'
+        ? `under ${place.currencySymbol}${place.currency === 'INR' ? '800' : Math.round(place.avgCostPerPerson * 1.2)}`
+        : `${place.currencySymbol}${place.avgCostPerPerson} splurge`;
+  parts.push(ceiling);
+
+  return parts.join(' + ');
+}
 
 export function scoreAndFilterPlaces(
   allPlaces: Place[],
@@ -62,13 +128,21 @@ export function scoreAndFilterPlaces(
   criteria: FilterCriteria
 ): ScoredPlace[] {
   const minRating = Math.max(3.0, criteria.minRating ?? 3.0);
-  const refLat = criteria.userLat ?? cityMeta?.lat ?? 26.9124;
-  const refLng = criteria.userLng ?? cityMeta?.lng ?? 75.7873;
+  const hasUserCoords =
+    typeof criteria.userLat === 'number' && typeof criteria.userLng === 'number';
+  const refLat = hasUserCoords ? criteria.userLat! : cityMeta?.lat ?? 26.9124;
+  const refLng = hasUserCoords ? criteria.userLng! : cityMeta?.lng ?? 75.7873;
+  const distanceFromLabel = hasUserCoords
+    ? criteria.userLocationLabel || 'from your location'
+    : `from ${cityMeta?.name || 'city'} center`;
   const query = criteria.search?.trim().toLowerCase() || '';
 
-  const filtered = allPlaces.filter((place) => {
+  let filtered = allPlaces.filter((place) => {
     if (place.rating < minRating) return false;
     if (place.citySlug !== criteria.citySlug) return false;
+    if (criteria.mood && criteria.mood !== 'any' && !place.moods.includes(criteria.mood)) {
+      return false;
+    }
     if (criteria.category && criteria.category !== 'any' && place.category !== criteria.category) {
       return false;
     }
@@ -92,85 +166,131 @@ export function scoreAndFilterPlaces(
     return true;
   });
 
-  const scored: ScoredPlace[] = filtered.map((place) => {
-    let score = 50;
+  if (criteria.strictContext !== false && filtered.length > 2) {
+    if (criteria.timeOfDay) {
+      const timeMatches = filtered.filter((p) => p.bestTimes.includes(criteria.timeOfDay!));
+      if (timeMatches.length >= 2) {
+        filtered = timeMatches;
+      }
+    }
+    if (criteria.weather && filtered.length > 2) {
+      const weatherMatches = filtered.filter((p) => p.bestWeather.includes(criteria.weather!));
+      if (weatherMatches.length >= 2) {
+        filtered = weatherMatches;
+      }
+    }
+  }
+
+  const scored: ScoredPlace[] = filtered.map((place, idx) => {
+    const distanceKm = haversineKm(refLat, refLng, place.lat, place.lng);
+    const isMoodMatch =
+      !criteria.mood || criteria.mood === 'any' || place.moods.includes(criteria.mood);
+    const isWeatherIdeal =
+      !criteria.weather || place.bestWeather.includes(criteria.weather);
+    const isOpenNowLikely =
+      !criteria.timeOfDay || place.bestTimes.includes(criteria.timeOfDay);
+
+    // Calibrated 0-100 multi-factor score so results naturally spread instead of clamping at 99%
+    let raw = 24;
     const reasons: string[] = [];
 
-    // Rating impact (strictly >= 3.0)
-    score += (place.rating - 3.0) * 14; // up to +28
-
-    // Mood match
+    // 1. Mood alignment (up to 24 pts)
     if (criteria.mood && criteria.mood !== 'any') {
-      if (place.moods.includes(criteria.mood)) {
-        score += 22;
-        reasons.push(`Tuned for ${criteria.mood.replace('-', ' ')} mood`);
-      } else {
-        score -= 8;
+      const moodPos = place.moods.indexOf(criteria.mood);
+      if (moodPos === 0) {
+        raw += 24;
+        reasons.push(`Primary ${criteria.mood.replace('-', ' ')} match`);
+      } else if (moodPos > 0) {
+        raw += 17;
+        reasons.push(`Fits ${criteria.mood.replace('-', ' ')} vibe`);
       }
+    } else {
+      raw += place.isHiddenGem ? 16 : 12;
     }
 
-    // Weather intelligence
+    // 2. Weather intelligence (up to 20 pts)
     if (criteria.weather) {
-      if (place.bestWeather.includes(criteria.weather)) {
-        score += 16;
-        reasons.push(`Smart fit for ${WEATHER_LABELS[criteria.weather]}`);
-      } else if (criteria.weather === 'rainy' && (place.category === 'viewpoint' || place.category === 'rooftop')) {
-        score -= 18;
-      }
-    }
-
-    // Time-of-day intelligence
-    const time = criteria.timeOfDay;
-    const isOpenNowLikely = !time || place.bestTimes.includes(time);
-    if (time) {
-      if (place.bestTimes.includes(time)) {
-        score += 14;
-        reasons.push(`Prime energy for ${TIME_LABELS[time]}`);
+      const wPos = place.bestWeather.indexOf(criteria.weather);
+      if (wPos === 0) {
+        raw += 20;
+        reasons.push(`Ideal for ${WEATHER_SHORT[criteria.weather]} weather`);
+      } else if (wPos > 0) {
+        raw += 14;
+      } else if (
+        criteria.weather === 'rainy' &&
+        (place.category === 'viewpoint' || place.category === 'rooftop')
+      ) {
+        raw -= 18;
       } else {
-        score -= 10;
+        raw -= 6;
       }
     }
 
-    // Hidden gem boost
-    if (place.isHiddenGem) {
-      score += criteria.hiddenGemsOnly ? 18 : 6;
-      reasons.push(`Hidden Gem Index ${place.hiddenGemScore}/100`);
+    // 3. Time-of-day suitability (up to 16 pts)
+    if (criteria.timeOfDay) {
+      const tPos = place.bestTimes.indexOf(criteria.timeOfDay);
+      if (tPos === 0) {
+        raw += 16;
+        reasons.push(`Peak ${TIME_SHORT[criteria.timeOfDay]} timing`);
+      } else if (tPos > 0) {
+        raw += 11;
+      } else {
+        raw -= 12;
+      }
     }
 
-    // New automated discovery highlight
-    if (place.isNewDiscovery) {
-      score += 4;
-      reasons.push('Freshly auto-discovered spot');
+    // 4. Budget alignment (up to 10 pts)
+    if (criteria.budgetTier && criteria.budgetTier !== 'any') {
+      raw += place.budgetTier === criteria.budgetTier ? 10 : -8;
+    } else {
+      raw += place.budgetTier === 'pocket' ? 8 : place.budgetTier === 'mid' ? 6 : 4;
     }
 
-    // Proximity
-    const distanceKm = haversineKm(refLat, refLng, place.lat, place.lng);
-    if (distanceKm <= 3.5) {
-      score += 6;
-    }
+    // 5. Rating quality (up to 11 pts)
+    raw += Math.round((place.rating - 3.0) * 5.5);
+
+    // 6. Distance proximity (up to 9 pts)
+    raw += Math.max(0, Math.round(9 - Math.min(distanceKm, 18) * 0.5));
+
+    // 7. Subtle organic spread from hiddenGemScore & index so cards don't tie identically
+    raw += Math.round((place.hiddenGemScore % 7) - 3 - (idx % 2));
+
+    const intelligenceScore = Math.max(38, Math.min(97, Math.round(raw)));
+    const summaryReason = buildSummaryReason(place, criteria, isWeatherIdeal, isOpenNowLikely);
 
     if (reasons.length === 0) {
-      reasons.push(`${place.rating.toFixed(1)}★ local favorite in ${place.neighborhood}`);
+      reasons.push(summaryReason);
     }
 
     return {
       ...place,
-      intelligenceScore: Math.max(10, Math.min(99, Math.round(score))),
+      imageUrl: place.imageUrl || place.photoUrl,
+      photoUrl: place.imageUrl || place.photoUrl,
+      intelligenceScore,
+      summaryReason,
       matchReasons: reasons.slice(0, 3),
       distanceKm,
+      travelTimeText: formatTravelTime(distanceKm),
+      distanceFromLabel,
       isOpenNowLikely,
+      isWeatherIdeal,
+      isMoodMatch,
+      bestTimeHint: computeBestTimeHint(place),
     };
   });
 
-  return scored.sort((a, b) => b.intelligenceScore - a.intelligenceScore || b.rating - a.rating);
+  return scored.sort(
+    (a, b) => b.intelligenceScore - a.intelligenceScore || b.rating - a.rating
+  );
 }
 
 export function pickSurprisePlace(scored: ScoredPlace[], excludeId?: string): ScoredPlace | null {
   const pool = scored.filter((p) => p.rating >= 3.0 && p.id !== excludeId);
   if (pool.length === 0) return scored[0] ?? null;
   const topSlice = pool.slice(0, Math.min(pool.length, 6));
-  // Weighted towards hidden gems & top intelligence scores, while keeping unpredictability
-  const weights = topSlice.map((p, idx) => (p.isHiddenGem ? 2.2 : 1.3) * (topSlice.length - idx + 1));
+  const weights = topSlice.map(
+    (p, idx) => (p.isHiddenGem ? 2.2 : 1.3) * (topSlice.length - idx + 1)
+  );
   const total = weights.reduce((acc, w) => acc + w, 0);
   let r = Math.random() * total;
   for (let i = 0; i < topSlice.length; i++) {
@@ -231,23 +351,22 @@ export function generatePersonalizedOuting(
     weather: opts.weather,
     timeOfDay: opts.timeOfDay,
     budgetTier: opts.budgetTier,
+    strictContext: false,
   });
 
-  // Fallback to all places in city >= 3.0 if budget filter was too narrow
   const pool =
     scored.length >= 3
       ? scored
       : scoreAndFilterPlaces(allPlaces, cityMeta, {
           citySlug: cityMeta.slug,
-          mood: opts.mood,
           weather: opts.weather,
           timeOfDay: opts.timeOfDay,
+          strictContext: false,
         });
 
   const chosen: ScoredPlace[] = [];
   const usedIds = new Set<string>();
 
-  // Stop 1: Cafe / Bookstore / Brunch opener
   const opener =
     pool.find(
       (p) =>
@@ -259,7 +378,6 @@ export function generatePersonalizedOuting(
     usedIds.add(opener.id);
   }
 
-  // Stop 2: Hidden gem / Gallery / Viewpoint / Hidden-spot
   const gemPick =
     pool.find(
       (p) =>
@@ -277,7 +395,6 @@ export function generatePersonalizedOuting(
     usedIds.add(gemPick.id);
   }
 
-  // Stop 3: Closer (Rooftop / Nightlife / Eatery / Viewpoint)
   const closer =
     pool.find(
       (p) =>
@@ -307,7 +424,7 @@ export function generatePersonalizedOuting(
       slotLabel: config.slots[index] || `Stop ${index + 1}`,
       durationMinutes: config.durations[index] || 75,
       travelNote,
-      reason: place.matchReasons[0] || `Rated ${place.rating.toFixed(1)}★ in ${place.neighborhood}`,
+      reason: place.summaryReason,
       place,
     };
   });
@@ -320,7 +437,7 @@ export function generatePersonalizedOuting(
       ? 'Weather-shielded indoor & cozy stops prioritized for rain.'
       : opts.weather === 'golden' || opts.weather === 'breezy'
         ? 'Outdoor rooftops & scenic viewpoints boosted for crisp golden-hour air.'
-        : `Sequenced for ${WEATHER_LABELS[opts.weather]} & ${TIME_LABELS[opts.timeOfDay]}.`;
+        : `Sequenced for ${WEATHER_SHORT[opts.weather]} & ${TIME_SHORT[opts.timeOfDay]}.`;
 
   return {
     title: `${cityMeta.name} ${config.titlePrefix}`,

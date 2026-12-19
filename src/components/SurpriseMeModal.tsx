@@ -81,26 +81,35 @@ export const SurpriseMeModal: React.FC<Props> = ({
                 animate={{ opacity: 1, scale: 1 }}
                 className="space-y-5"
               >
-                <div className={`rounded-2xl p-5 bg-gradient-to-br ${pick.accentGradient} text-white space-y-3`}>
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/65 text-xs font-bold">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                      {pick.rating.toFixed(1)}
-                    </span>
-                    {pick.isHiddenGem && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-slate-900 text-xs font-bold">
-                        <Gem className="w-3 h-3 text-fuchsia-600" />
-                        Hidden Gem
+                <div className="relative rounded-2xl overflow-hidden text-white">
+                  {pick.photoUrl && (
+                    <img
+                      src={pick.photoUrl}
+                      alt={pick.name}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                  )}
+                  <div className={`relative z-10 p-5 bg-gradient-to-t from-black/90 via-black/50 to-black/30 space-y-3`}>
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md text-xs font-bold border border-white/15">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        {pick.rating.toFixed(1)}
                       </span>
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="text-2xl font-extrabold leading-tight">{pick.name}</h3>
-                    <p className="text-xs text-white/90 flex items-center gap-1 mt-1">
-                      <MapPin className="w-3.5 h-3.5" />
-                      {pick.neighborhood}, {pick.city} · ~{pick.currencySymbol}
-                      {pick.avgCostPerPerson}/person
-                    </p>
+                      {pick.isHiddenGem && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-slate-900 text-xs font-bold">
+                          <Gem className="w-3 h-3 text-fuchsia-600" />
+                          Hidden Gem
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="text-2xl font-extrabold leading-tight">{pick.name}</h3>
+                      <p className="text-xs text-white/90 flex flex-wrap items-center gap-1.5 mt-1">
+                        <MapPin className="w-3.5 h-3.5" />
+                        {pick.neighborhood}, {pick.city} · {pick.distanceKm} km ({pick.travelTimeText}) · ~{pick.currencySymbol}
+                        {pick.avgCostPerPerson}/person
+                      </p>
+                    </div>
                   </div>
                 </div>
 

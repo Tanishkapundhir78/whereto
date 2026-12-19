@@ -69,6 +69,7 @@ export interface Place {
   vibeCheck: string;
   bestOrder: string;
   tags: string[];
+  imageUrl?: string;
   photoUrl?: string;
   accentGradient: string;
   source: 'curated' | 'auto-osm' | 'auto-feed';
@@ -78,9 +79,15 @@ export interface Place {
 
 export interface ScoredPlace extends Place {
   intelligenceScore: number;
+  summaryReason: string;
   matchReasons: string[];
   distanceKm: number;
+  travelTimeText: string;
+  distanceFromLabel: string;
   isOpenNowLikely: boolean;
+  isWeatherIdeal: boolean;
+  isMoodMatch: boolean;
+  bestTimeHint: string;
 }
 
 export interface CityMeta {

@@ -511,6 +511,7 @@ async function fetchOverpassPlacesForCity(targetCity: CityMeta): Promise<Place[]
               ? 'Golden-hour walk + thermos drink'
               : 'Chef / Bartender local pick',
         tags: ['auto-discovered', 'live-osm', category, neighborhood.toLowerCase().replace(/\s+/g, '-')],
+        imageUrl: pickPhotoForCategory(category, el.id),
         photoUrl: pickPhotoForCategory(category, el.id),
         accentGradient: enriched.accentGradient,
         source: 'auto-osm',

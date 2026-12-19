@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
-  Compass,
   Globe2,
   Layers,
   Loader2,
@@ -20,24 +19,59 @@ interface Props {
   geoStates: GeoStateRegion[];
   currentCity: CityMeta;
   places: ScoredPlace[];
+  highlightedPlaceId?: string | null;
   theme: CityThemeConfig;
   initialWorldMode?: boolean;
   onSelectCity: (slug: string) => void;
   onSelectPlace: (place: ScoredPlace) => void;
+  onHighlightPlace: (place: ScoredPlace) => void;
   onCityDiscovered: (city: CityMeta, message: string) => void;
 }
 
 type MapLayerMode = 'street' | 'satellite' | 'terrain';
+
+interface ClusterBucket<T> {
+  lat: number;
+  lng: number;
+  items: T[];
+}
+
+function clusterPoints<T extends { lat: number; lng: number }>(
+  items: T[],
+  cellDeg: number
+): ClusterBucket<T>[] {
+  if (cellDeg <= 0) {
+    return items.map((item) => ({ lat: item.lat, lng: item.lng, items: [item] }));
+  }
+  const buckets = new Map<string, T[]>();
+  for (const item of items) {
+    const gx = Math.floor(item.lat / cellDeg);
+    const gy = Math.floor(item.lng / cellDeg);
+    const key = `${gx}:${gy}`;
+    const arr = buckets.get(key) || [];
+    arr.push(item);
+    buckets.set(key, arr);
+  }
+  const out: ClusterBucket<T>[] = [];
+  buckets.forEach((arr) => {
+    const lat = arr.reduce((s, p) => s + p.lat, 0) / arr.length;
+    const lng = arr.reduce((s, p) => s + p.lng, 0) / arr.length;
+    out.push({ lat, lng, items: arr });
+  });
+  return out;
+}
 
 export const RealTimeMap: React.FC<Props> = ({
   cities,
   geoStates,
   currentCity,
   places,
+  highlightedPlaceId,
   theme,
   initialWorldMode = false,
   onSelectCity,
   onSelectPlace,
+  onHighlightPlace,
   onCityDiscovered,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -47,12 +81,14 @@ export const RealTimeMap: React.FC<Props> = ({
 
   const [mapMode, setMapMode] = useState<'city' | 'world'>(initialWorldMode ? 'world' : 'city');
   const [layerMode, setLayerMode] = useState<MapLayerMode>('street');
+  const [tilesLoading, setTilesLoading] = useState<boolean>(true);
+  const [zoomLevel, setZoomLevel] = useState<number>(initialWorldMode ? 5 : 12);
   const [expanded, setExpanded] = useState(false);
   const [selectedStateId, setSelectedStateId] = useState<string>('rajasthan');
   const [pinLoading, setPinLoading] = useState(false);
   const [mapQuery, setMapQuery] = useState('');
   const [statusNote, setStatusNote] = useState<string>(
-    `Showing ${places.length} verified ≥3.0★ spots in ${currentCity.name}, ${currentCity.region}`
+    `Showing ${places.length} spots in ${currentCity.name}, ${currentCity.region}`
   );
 
   const activeState = useMemo(
@@ -60,7 +96,6 @@ export const RealTimeMap: React.FC<Props> = ({
     [geoStates, selectedStateId]
   );
 
-  // Sync selected state dropdown when currentCity changes
   useEffect(() => {
     const match = geoStates.find((s) =>
       s.places.some((p) => p.name.toLowerCase() === currentCity.name.toLowerCase())
@@ -68,7 +103,6 @@ export const RealTimeMap: React.FC<Props> = ({
     if (match) setSelectedStateId(match.id);
   }, [currentCity.name, geoStates]);
 
-  // Initialize Leaflet map once
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
@@ -82,6 +116,10 @@ export const RealTimeMap: React.FC<Props> = ({
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     const layerGroup = L.layerGroup().addTo(map);
 
+    map.on('zoomend', () => {
+      setZoomLevel(map.getZoom());
+    });
+
     mapInstanceRef.current = map;
     markersLayerRef.current = layerGroup;
 
@@ -93,44 +131,53 @@ export const RealTimeMap: React.FC<Props> = ({
     };
   }, []);
 
-  // Re-measure Leaflet when map height toggles
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
-    const t = setTimeout(() => map.invalidateSize(), 260);
+    const t = setTimeout(() => map.invalidateSize(), 240);
     return () => clearTimeout(t);
   }, [expanded]);
 
-  // Update tile layer cleanly (Street OSM / Real Satellite / Terrain)
+  // Tile loading + skeleton state so tiles never show as blank white with floating pins
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
+    setTilesLoading(true);
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
 
+    let nextLayer: L.TileLayer;
     if (layerMode === 'satellite') {
-      tileLayerRef.current = L.tileLayer(
+      nextLayer = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         { maxZoom: 18 }
-      ).addTo(map);
+      );
     } else if (layerMode === 'terrain') {
-      tileLayerRef.current = L.tileLayer(
-        'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-        { maxZoom: 17, subdomains: 'abc' }
-      ).addTo(map);
+      nextLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        maxZoom: 17,
+        subdomains: 'abc',
+      });
     } else {
-      tileLayerRef.current = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      nextLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         className: theme.isDark ? 'map-tiles-dark' : 'map-tiles-editorial',
-      }).addTo(map);
+      });
     }
+
+    nextLayer.on('loading', () => setTilesLoading(true));
+    nextLayer.on('load', () => setTilesLoading(false));
+    nextLayer.addTo(map);
+    tileLayerRef.current = nextLayer;
+
+    const safety = setTimeout(() => setTilesLoading(false), 1800);
+    return () => clearTimeout(safety);
   }, [theme.isDark, layerMode]);
 
   const jumpToNamedPlace = async (query: string, displayLabel?: string) => {
     setPinLoading(true);
-    setStatusNote(`Scanning live spots & weather for ${displayLabel || query}...`);
+    setStatusNote(`Locating ${displayLabel || query}...`);
     try {
       const res = await fetch('/api/discovery/scan', {
         method: 'POST',
@@ -148,7 +195,6 @@ export const RealTimeMap: React.FC<Props> = ({
     }
   };
 
-  // Click anywhere on map -> reverse geocode State, District & City + discover spots
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
@@ -156,28 +202,21 @@ export const RealTimeMap: React.FC<Props> = ({
     const onMapClick = async (e: L.LeafletMouseEvent) => {
       const { lat, lng } = e.latlng;
       setPinLoading(true);
-      setStatusNote(
-        `Locating district & city at (${lat.toFixed(2)}, ${lng.toFixed(2)}) & scanning ≥3.0★ spots...`
-      );
-
+      setStatusNote(`Resolving (${lat.toFixed(2)}, ${lng.toFixed(2)})...`);
       try {
         const res = await fetch('/api/discovery/reverse', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ lat, lng }),
         });
-        const data = (await res.json()) as {
-          city: CityMeta | null;
-          addedPlaces: unknown[];
-          message: string;
-        };
+        const data = (await res.json()) as { city: CityMeta | null; message: string };
         setStatusNote(data.message);
         if (data.city) {
           onCityDiscovered(data.city, data.message);
           setMapMode('city');
         }
       } catch {
-        setStatusNote('Reverse lookup failed — try selecting a state or district above.');
+        setStatusNote('Could not reverse-locate pin.');
       } finally {
         setPinLoading(false);
       }
@@ -189,7 +228,24 @@ export const RealTimeMap: React.FC<Props> = ({
     };
   }, [onCityDiscovered]);
 
-  // Plot markers depending on mode (All States & Districts vs Active City Spots)
+  // Camera fly when city or mode changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    if (mapMode === 'world') {
+      if (activeState) {
+        map.flyTo([activeState.lat, activeState.lng], activeState.type === 'global' ? 4 : 6, {
+          duration: 0.7,
+        });
+      } else {
+        map.flyTo([22.8, 79.0], 4, { duration: 0.7 });
+      }
+    } else {
+      map.flyTo([currentCity.lat, currentCity.lng], 12, { duration: 0.7 });
+    }
+  }, [mapMode, currentCity.lat, currentCity.lng, activeState]);
+
+  // Render clustered markers + highlight sync
   useEffect(() => {
     const map = mapInstanceRef.current;
     const layerGroup = markersLayerRef.current;
@@ -198,116 +254,99 @@ export const RealTimeMap: React.FC<Props> = ({
     layerGroup.clearLayers();
 
     if (mapMode === 'world') {
-      if (activeState) {
-        map.flyTo([activeState.lat, activeState.lng], activeState.type === 'global' ? 4 : 6, {
-          duration: 0.9,
-        });
-      } else {
-        map.flyTo([22.8, 79.0], 4, { duration: 0.9 });
-      }
+      const stateHubs = geoStates.flatMap((st) =>
+        st.places.map((hub) => ({ ...hub, stateName: st.name, stateId: st.id, country: st.country }))
+      );
+      const cellDeg = zoomLevel <= 4 ? 2.8 : zoomLevel <= 6 ? 0.9 : 0;
+      const clusters = clusterPoints(stateHubs, cellDeg);
 
-      // Plot all States & Districts from GeoDirectory
-      geoStates.forEach((state) => {
-        const isSelectedState = state.id === selectedStateId;
-        state.places.forEach((hub) => {
-          const indexedCity = cities.find(
-            (c) => c.name.toLowerCase() === hub.name.toLowerCase()
-          );
-          const isCurrent = indexedCity?.slug === currentCity.slug;
-
-          const marker = L.circleMarker([hub.lat, hub.lng], {
-            radius: isCurrent ? 10 : isSelectedState ? 8 : 6,
-            color: '#ffffff',
-            weight: 2,
-            fillColor: isCurrent
-              ? '#e11d48'
-              : isSelectedState
-                ? '#f59e0b'
-                : indexedCity
-                  ? '#0ea5e9'
-                  : '#8b5cf6',
-            fillOpacity: 0.94,
+      clusters.forEach((bucket) => {
+        if (bucket.items.length > 1) {
+          const icon = L.divIcon({
+            className: 'wt-cluster-pin',
+            html: `<span>${bucket.items.length}</span>`,
+            iconSize: [34, 34],
           });
-
-          marker.bindTooltip(
-            `<div style="min-width:170px">
-              <strong>${hub.name}</strong> · <span style="opacity:.8">${state.name}</span><br/>
-              <span style="font-size:11px;color:#cbd5e1">${hub.district}</span><br/>
-              <span style="font-size:11px;color:#fbbf24">${hub.vibeNote}</span>
-            </div>`,
-            { direction: 'top', offset: [0, -8] }
-          );
-
-          marker.on('click', (ev) => {
+          const m = L.marker([bucket.lat, bucket.lng], { icon });
+          m.bindTooltip(`${bucket.items.length} cities in this region · Click to zoom`);
+          m.on('click', (ev) => {
             L.DomEvent.stopPropagation(ev);
-            if (indexedCity) {
-              onSelectCity(indexedCity.slug);
-              setMapMode('city');
-            } else {
-              jumpToNamedPlace(`${hub.name}, ${state.name}, ${state.country}`, `${hub.name} (${hub.district})`);
-            }
+            map.flyTo([bucket.lat, bucket.lng], Math.min(9, zoomLevel + 2), { duration: 0.5 });
           });
+          m.addTo(layerGroup);
+          return;
+        }
 
-          marker.addTo(layerGroup);
-        });
-      });
-
-      // Also plot any extra custom discovered cities not in geoDirectory
-      cities.forEach((c) => {
-        const alreadyInGeo = geoStates.some((s) =>
-          s.places.some((p) => p.name.toLowerCase() === c.name.toLowerCase())
-        );
-        if (alreadyInGeo) return;
-        const marker = L.circleMarker([c.lat, c.lng], {
-          radius: 8,
+        const hub = bucket.items[0];
+        const indexed = cities.find((c) => c.name.toLowerCase() === hub.name.toLowerCase());
+        const isCurrent = indexed?.slug === currentCity.slug;
+        const marker = L.circleMarker([hub.lat, hub.lng], {
+          radius: isCurrent ? 10 : 7,
           color: '#ffffff',
           weight: 2,
-          fillColor: '#10b981',
+          fillColor: isCurrent ? '#E05A47' : '#3B82F6',
           fillOpacity: 0.95,
         });
         marker.bindTooltip(
-          `<strong>${c.name}</strong> · ${c.region}<br/><span style="font-size:11px">Click to view spots</span>`,
+          `<strong>${hub.name}</strong> · ${hub.stateName}<br/><span style="font-size:11px;color:#cbd5e1">${hub.district}</span>`,
           { direction: 'top', offset: [0, -8] }
         );
         marker.on('click', (ev) => {
           L.DomEvent.stopPropagation(ev);
-          onSelectCity(c.slug);
-          setMapMode('city');
+          if (indexed) {
+            onSelectCity(indexed.slug);
+            setMapMode('city');
+          } else {
+            jumpToNamedPlace(`${hub.name}, ${hub.stateName}, ${hub.country}`, hub.name);
+          }
         });
         marker.addTo(layerGroup);
       });
     } else {
-      map.flyTo([currentCity.lat, currentCity.lng], 12, { duration: 0.85 });
-      setStatusNote(
-        `${places.length} verified ≥3.0★ spots in ${currentCity.name}, ${currentCity.region} · Click anywhere on map to pin another district or city`
-      );
+      setStatusNote(`${places.length} spots in ${currentCity.name} · Click a pin to jump to card`);
+      const cellDeg = zoomLevel <= 10 ? 0.045 : zoomLevel <= 11 ? 0.014 : 0;
+      const clusters = clusterPoints(places, cellDeg);
 
-      places.forEach((place) => {
-        const fill = place.isHiddenGem
-          ? '#d946ef'
-          : theme.isDark
-            ? '#08d9d6'
-            : '#e11d48';
+      clusters.forEach((bucket) => {
+        if (bucket.items.length > 1) {
+          const icon = L.divIcon({
+            className: 'wt-cluster-pin',
+            html: `<span>${bucket.items.length}</span>`,
+            iconSize: [32, 32],
+          });
+          const m = L.marker([bucket.lat, bucket.lng], { icon });
+          m.bindTooltip(`${bucket.items.length} places clustered · Click to zoom`);
+          m.on('click', (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            map.flyTo([bucket.lat, bucket.lng], Math.min(15, zoomLevel + 2), { duration: 0.45 });
+          });
+          m.addTo(layerGroup);
+          return;
+        }
+
+        const place = bucket.items[0];
+        const isSelected = place.id === highlightedPlaceId;
+        const fill = place.isHiddenGem ? '#C026D3' : '#E05A47';
 
         const marker = L.circleMarker([place.lat, place.lng], {
-          radius: place.isHiddenGem ? 9 : 7.5,
-          color: '#ffffff',
-          weight: 2,
+          radius: isSelected ? 11 : 8,
+          color: isSelected ? '#FAF5ED' : '#ffffff',
+          weight: isSelected ? 3 : 2,
           fillColor: fill,
-          fillOpacity: 0.95,
+          fillOpacity: 0.96,
         });
 
         marker.bindTooltip(
-          `<div style="min-width:170px">
+          `<div>
             <strong>${place.name}</strong><br/>
-            <span>★ ${place.rating.toFixed(1)} · ${place.neighborhood}</span><br/>
-            <span style="color:#94a3b8">~${place.currencySymbol}${place.avgCostPerPerson}/head · Click for Budget</span>
+            <span>★ ${place.rating.toFixed(1)} · ~${place.currencySymbol}${place.avgCostPerPerson}</span>
           </div>`,
           { direction: 'top', offset: [0, -8] }
         );
 
         marker.on('click', (ev) => {
           L.DomEvent.stopPropagation(ev);
+          onHighlightPlace(place);
           onSelectPlace(place);
         });
 
@@ -316,14 +355,14 @@ export const RealTimeMap: React.FC<Props> = ({
     }
   }, [
     mapMode,
+    zoomLevel,
     geoStates,
-    selectedStateId,
-    activeState,
     cities,
     currentCity,
     places,
-    theme.isDark,
+    highlightedPlaceId,
     onSelectCity,
+    onHighlightPlace,
     onSelectPlace,
   ]);
 
@@ -336,24 +375,23 @@ export const RealTimeMap: React.FC<Props> = ({
 
   return (
     <section
-      className={`rounded-[2rem] border overflow-hidden shadow-xl transition-all ${theme.surfaceElevated} ${theme.border}`}
+      className={`rounded-[var(--wt-radius-panel)] border overflow-hidden shadow-lg ${theme.surfaceElevated} ${theme.border}`}
     >
-      {/* Top Interactive State / District / City Bar */}
-      <div className={`px-5 py-4 border-b space-y-3 ${theme.border}`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Mode Switcher */}
+      {/* Map Header Controls */}
+      <div className={`px-4 sm:px-5 py-3.5 border-b space-y-3 ${theme.border}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setMapMode('city')}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                 mapMode === 'city'
-                  ? `${theme.accentBg} text-white shadow-sm`
-                  : `${theme.border} border opacity-80 hover:opacity-100`
+                  ? 'bg-[#E05A47] text-white'
+                  : `border ${theme.border} ${theme.textMuted}`
               }`}
             >
               <MapPin className="w-3.5 h-3.5" />
-              {currentCity.name} Spots ({places.length})
+              {currentCity.name} ({places.length})
             </button>
 
             <button
@@ -361,26 +399,25 @@ export const RealTimeMap: React.FC<Props> = ({
               onClick={() => setMapMode('world')}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                 mapMode === 'world'
-                  ? `${theme.accentBg} text-white shadow-sm`
-                  : `${theme.border} border opacity-80 hover:opacity-100`
+                  ? 'bg-[#E05A47] text-white'
+                  : `border ${theme.border} ${theme.textMuted}`
               }`}
             >
               <Globe2 className="w-3.5 h-3.5" />
-              All States & Districts Map
+              All States & Cities
             </button>
           </div>
 
-          {/* Real-World Map Style Switcher (Street / Satellite / Terrain) + Expand */}
           <div className="flex items-center gap-1.5">
             <div className={`inline-flex items-center p-0.5 rounded-full border ${theme.border}`}>
-              <Layers className="w-3.5 h-3.5 mx-2 opacity-60" />
+              <Layers className="w-3.5 h-3.5 mx-2 opacity-70" />
               {(['street', 'satellite', 'terrain'] as MapLayerMode[]).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setLayerMode(m)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold capitalize transition cursor-pointer ${
-                    layerMode === m ? `${theme.accentBg} text-white` : 'opacity-70 hover:opacity-100'
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize transition cursor-pointer ${
+                    layerMode === m ? 'bg-[#E05A47] text-white' : theme.textMuted
                   }`}
                 >
                   {m}
@@ -391,19 +428,19 @@ export const RealTimeMap: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setExpanded((e) => !e)}
-              title={expanded ? 'Compact map' : 'Expand map'}
-              className={`p-2 rounded-full border ${theme.border} hover:opacity-80 cursor-pointer`}
+              aria-label={expanded ? 'Collapse map' : 'Expand map'}
+              className={`p-2 rounded-full border ${theme.border} cursor-pointer`}
             >
               {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>
 
-        {/* Cascading State -> District/City Selector + Free Search */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+        {/* Cascading State -> City selector + Search */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
           <div className="md:col-span-3">
             <select
-              aria-label="Choose State or Region"
+              aria-label="Choose State"
               value={selectedStateId}
               onChange={(e) => {
                 setSelectedStateId(e.target.value);
@@ -413,7 +450,7 @@ export const RealTimeMap: React.FC<Props> = ({
             >
               {geoStates.map((st) => (
                 <option key={st.id} value={st.id} className="text-slate-900">
-                  {st.type === 'global' ? `🌍 ${st.name}` : `📍 ${st.name} (${st.places.length})`}
+                  {st.name} ({st.places.length})
                 </option>
               ))}
             </select>
@@ -421,7 +458,7 @@ export const RealTimeMap: React.FC<Props> = ({
 
           <div className="md:col-span-4">
             <select
-              aria-label="Choose District or City"
+              aria-label="Choose City or District"
               value={currentCity.name}
               onChange={(e) => {
                 const chosenName = e.target.value;
@@ -432,20 +469,11 @@ export const RealTimeMap: React.FC<Props> = ({
                   onSelectCity(existing.slug);
                   setMapMode('city');
                 } else if (activeState) {
-                  const hub = activeState.places.find((p) => p.name === chosenName);
-                  jumpToNamedPlace(
-                    `${chosenName}, ${activeState.name}, ${activeState.country}`,
-                    hub ? `${hub.name} (${hub.district})` : chosenName
-                  );
+                  jumpToNamedPlace(`${chosenName}, ${activeState.name}, ${activeState.country}`, chosenName);
                 }
               }}
               className={`w-full px-3.5 py-2 rounded-full border text-xs font-semibold bg-transparent ${theme.border}`}
             >
-              {activeState && (
-                <option value="" disabled className="text-slate-900">
-                  Pick District / City in {activeState.name}...
-                </option>
-              )}
               {activeState?.places.map((p) => (
                 <option key={p.name} value={p.name} className="text-slate-900">
                   {p.name} — {p.district}
@@ -460,58 +488,51 @@ export const RealTimeMap: React.FC<Props> = ({
               <input
                 value={mapQuery}
                 onChange={(e) => setMapQuery(e.target.value)}
-                placeholder="Type any town, district, state or country..."
+                placeholder="Jump to any Indian city or district..."
                 className="w-full bg-transparent text-xs outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={pinLoading || !mapQuery.trim()}
-              className={`px-4 py-2 rounded-full text-xs font-bold text-white ${theme.accentBg} disabled:opacity-50 cursor-pointer`}
+              className="px-4 py-2 rounded-full text-xs font-bold text-white bg-[#E05A47] hover:bg-[#c94836] disabled:opacity-50 cursor-pointer"
             >
-              {pinLoading ? 'Scanning...' : 'Explore'}
+              {pinLoading ? 'Scanning...' : 'Go'}
             </button>
           </form>
         </div>
       </div>
 
-      {/* Live Map Canvas */}
-      <div className={`relative w-full transition-all duration-300 ${expanded ? 'h-[560px]' : 'h-[400px] sm:h-[440px]'}`}>
+      {/* Live Map Canvas with Skeleton Shimmer While Tiles Load */}
+      <div className={`relative w-full transition-all duration-300 ${expanded ? 'h-[520px]' : 'h-[380px] sm:h-[420px]'}`}>
+        {tilesLoading && (
+          <div className="pointer-events-none absolute inset-0 z-[350] bg-gradient-to-br from-[#0B1020]/30 via-[#1E293B]/20 to-[#0B1020]/30 backdrop-blur-[2px] animate-pulse flex items-center justify-center">
+            <div className="px-4 py-2 rounded-full bg-[#0B1020]/85 text-[#FAF5ED] text-xs font-mono-tech flex items-center gap-2 shadow-lg">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E05A47]" />
+              Loading map tiles...
+            </div>
+          </div>
+        )}
+
         <div ref={mapContainerRef} className="w-full h-full z-10" />
 
-        {/* Floating Live Telemetry Pill */}
-        <div className="pointer-events-none absolute left-4 bottom-4 right-14 z-[400] flex flex-wrap items-center gap-2">
-          <div className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-black/75 text-white backdrop-blur-md text-xs shadow-lg border border-white/10">
+        {/* Legend & Status Pill */}
+        <div className="pointer-events-none absolute left-3 bottom-3 right-14 z-[400] flex flex-wrap items-center gap-2">
+          <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0B1020]/90 text-[#FAF5ED] backdrop-blur-md text-xs shadow-md">
             {pinLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400 shrink-0" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E05A47]" />
             ) : (
-              <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-[#E05A47]" />
             )}
             <span>{statusNote}</span>
           </div>
 
-          <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-full bg-black/70 text-white backdrop-blur-md text-[11px] border border-white/10">
-            {mapMode === 'city' ? (
-              <>
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" /> Top Pick
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-fuchsia-500 inline-block" /> Hidden Gem
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> Selected State
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-violet-400 inline-block" /> Discoverable District
-                </span>
-              </>
-            )}
-            <span className="hidden sm:flex items-center gap-1 opacity-80">
-              <Compass className="w-3 h-3" /> Click anywhere on map
+          <div className="inline-flex items-center gap-3 px-3 py-1.5 rounded-full bg-[#0B1020]/85 text-[#FAF5ED] backdrop-blur-md text-xs">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E05A47] inline-block" /> Top Pick
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#C026D3] inline-block" /> Hidden Gem
             </span>
           </div>
         </div>
