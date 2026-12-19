@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Coffee,
@@ -50,8 +50,18 @@ export const PlaceCard: React.FC<Props> = ({
   onOpenDetail,
 }) => {
   const src = place.imageUrl || place.photoUrl || '';
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(!src);
+
+  useEffect(() => {
+    setImgError(!src);
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [src]);
 
   return (
     <article
@@ -72,14 +82,15 @@ export const PlaceCard: React.FC<Props> = ({
       }`}
     >
       {/* Fixed 16:10 Aspect Ratio Photo with Blurred Placeholder & Branded Category Fallback */}
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-[#16203A] via-[#261D2C] to-[#4A2524]">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-[#EFE4D6] via-[#E5CFC2] to-[#D9B6A8]">
         {/* Blurred shimmer placeholder while image loads */}
         {!imgLoaded && !imgError && (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#1B2440] to-[#3B2326] animate-pulse" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#F2E7D8] to-[#DFC4B4] animate-pulse" />
         )}
 
         {!imgError && src ? (
           <img
+            ref={imgRef}
             src={src}
             alt={place.name}
             loading="lazy"
@@ -87,7 +98,7 @@ export const PlaceCard: React.FC<Props> = ({
             onLoad={() => setImgLoaded(true)}
             onError={() => setImgError(true)}
             className={`w-full h-full object-cover transition-all duration-300 group-hover:scale-[1.03] ${
-              imgLoaded ? 'opacity-100 blur-0' : 'opacity-0 blur-sm'
+              imgLoaded ? 'opacity-100 blur-0' : 'opacity-100'
             }`}
           />
         ) : (

@@ -439,7 +439,7 @@ export const GalaxyIntro: React.FC<Props> = ({ isOpen, onComplete }) => {
       )}
 
       {/* Top Editorial Header matching the main app */}
-      <header className="relative z-20 max-w-7xl mx-auto px-5 sm:px-8 pt-5 flex items-center justify-between">
+      <header className="relative z-20 max-w-7xl mx-auto px-5 sm:px-8 pt-5 pb-2 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-full bg-[#0B1020] flex items-center justify-center">
             <span className="w-3 h-3 rounded-full bg-[#E05A47]" />
@@ -459,7 +459,7 @@ export const GalaxyIntro: React.FC<Props> = ({ isOpen, onComplete }) => {
       </header>
 
       {/* Main Warm-Cream Editorial Hero Showcase */}
-      <div className="relative z-20 max-w-7xl mx-auto px-5 sm:px-8 h-[calc(100%-88px)] flex items-center">
+      <div className="relative z-20 max-w-7xl mx-auto px-5 sm:px-8 h-[calc(100%-76px)] overflow-y-auto flex items-center py-4">
         <div
           className={`w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center transition-all duration-500 ${
             showContent ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
