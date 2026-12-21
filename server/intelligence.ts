@@ -77,19 +77,30 @@ const TIME_SHORT: Record<TimeOfDay, string> = {
 };
 
 function computeBestTimeHint(place: Place): string {
+  const day = new Date().getDay(); // 0 = Sun, 5 = Fri, 6 = Sat
+  const isWeekend = day === 0 || day === 5 || day === 6;
+
   if (place.bestTimes.includes('golden-hour')) {
-    return 'Go at 5:00 PM for sunset; crowds peak after 7:00 PM.';
+    return isWeekend
+      ? 'Go at 4:30 PM today — weekend sunset crowds pack in after 6:00 PM.'
+      : 'Go at 5:00 PM today — gets lively after 6:30 PM; Mon–Thu is breeziest.';
   }
   if (place.bestTimes.includes('morning')) {
-    return 'Best between 8:30–11:00 AM for calm sunlight and easy seating.';
+    return isWeekend
+      ? 'Arrive before 10:15 AM today — weekend brunch queues peak around 12:30 PM.'
+      : 'Go between 8:30–11:00 AM for calm sunlight and easy table picks.';
   }
   if (place.bestTimes.includes('late-night')) {
-    return 'Comes alive after 9:30 PM on Thu–Sun evenings.';
+    return isWeekend
+      ? 'Best at 9:15 PM before peak midnight waitlists hit at 11:00 PM.'
+      : 'Vibrant from 9:00 PM onward with zero weekday waitlist.';
   }
   if (place.bestTimes.includes('afternoon')) {
-    return 'Quietest 2:00–5:00 PM before the evening rush.';
+    return 'Go at 3:30 PM — quietest before the 6:00 PM evening crowd.';
   }
-  return 'Ideal around 7:30 PM for dinner and relaxed conversation.';
+  return isWeekend
+    ? 'Go around 7:15 PM before 8:30 PM dinner rush.'
+    : 'Relaxed 7:30 PM dinner window with minimal wait.';
 }
 
 function buildSummaryReason(
@@ -458,5 +469,99 @@ export function generatePersonalizedOuting(
     estimatedTotal,
     currencySymbol: cityMeta.currencySymbol,
     intelligenceSummary: weatherNote,
+  };
+}
+
+export function generateEveningPlan(
+  allPlaces: Place[],
+  cityMeta: CityMeta,
+  opts: {
+    peopleCount: number;
+    weather: WeatherCondition;
+    budgetTier: BudgetTier | 'any';
+  }
+): OutingPlan {
+  const people = Math.max(1, Math.min(20, opts.peopleCount || 2));
+  const pool = scoreAndFilterPlaces(allPlaces, cityMeta, {
+    citySlug: cityMeta.slug,
+    weather: opts.weather,
+    budgetTier: opts.budgetTier,
+    strictContext: false,
+  });
+
+  const fallbackPool =
+    pool.length >= 3
+      ? pool
+      : scoreAndFilterPlaces(allPlaces, cityMeta, {
+          citySlug: cityMeta.slug,
+          weather: opts.weather,
+          strictContext: false,
+        });
+
+  const used = new Set<string>();
+  const stop1 =
+    fallbackPool.find((p) => p.category === 'cafe' || p.category === 'bookstore') ||
+    fallbackPool[0];
+  if (stop1) used.add(stop1.id);
+
+  const stop2 =
+    fallbackPool.find(
+      (p) =>
+        !used.has(p.id) &&
+        (p.category === 'viewpoint' ||
+          p.category === 'rooftop' ||
+          p.category === 'gallery' ||
+          p.category === 'hidden-spot')
+    ) || fallbackPool.find((p) => !used.has(p.id));
+  if (stop2) used.add(stop2.id);
+
+  const stop3 =
+    fallbackPool.find(
+      (p) =>
+        !used.has(p.id) &&
+        (p.category === 'eatery' || p.category === 'nightlife' || p.category === 'rooftop')
+    ) || fallbackPool.find((p) => !used.has(p.id));
+
+  const picks = [stop1, stop2, stop3].filter(Boolean) as ScoredPlace[];
+  const slots = [
+    { label: '4:30 PM · Chai / Coffee', duration: 60 },
+    { label: '5:45 PM · Sunset & Explore', duration: 90 },
+    { label: '8:00 PM · Dinner & Unwind', duration: 105 },
+  ];
+
+  const stops: OutingStop[] = picks.map((place, idx) => {
+    const prev = idx > 0 ? picks[idx - 1] : null;
+    const km = prev ? haversineKm(prev.lat, prev.lng, place.lat, place.lng) : 0;
+    const mins = Math.max(6, Math.round(km * 2.5 + 4));
+    return {
+      order: idx + 1,
+      slotLabel: slots[idx]?.label || `Evening Stop ${idx + 1}`,
+      durationMinutes: slots[idx]?.duration || 75,
+      travelNote:
+        idx === 0
+          ? `Meet in ${place.neighborhood}`
+          : `~${mins} min (${km} km) from ${prev!.name}`,
+      reason: place.summaryReason,
+      place,
+    };
+  });
+
+  const estimatedPerPerson = stops.reduce((s, st) => s + st.place.avgCostPerPerson, 0);
+  return {
+    title: `${cityMeta.name} Evening Flow`,
+    subtitle: `4:30 PM → 9:45 PM · ${people} ${people === 1 ? 'person' : 'people'}`,
+    city: cityMeta.name,
+    citySlug: cityMeta.slug,
+    groupType: 'besties',
+    peopleCount: people,
+    mood: 'any',
+    weather: opts.weather,
+    timeOfDay: 'golden-hour',
+    budgetTier: opts.budgetTier,
+    stops,
+    estimatedPerPerson,
+    estimatedTotal: estimatedPerPerson * people,
+    currencySymbol: cityMeta.currencySymbol,
+    intelligenceSummary: `Timed evening route calibrated for ${WEATHER_SHORT[opts.weather]} weather in ${cityMeta.name}.`,
   };
 }

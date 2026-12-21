@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BadgeCheck,
   Check,
   Clock,
   MapPin,
@@ -84,19 +85,19 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
   const photoSrc = place.imageUrl || place.photoUrl || '';
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-50 flex items-end md:items-stretch justify-end">
       {/* Backdrop */}
       <div
         onClick={onClose}
         className="fixed inset-0 bg-[#0B1020]/65 backdrop-blur-sm transition-opacity duration-200"
       />
 
-      {/* Editorial Drawer */}
+      {/* Editorial Drawer (Bottom sheet on mobile, side drawer on desktop) */}
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={place.name}
-        className={`relative z-10 w-full max-w-lg h-full overflow-y-auto border-l shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${theme.surfaceElevated} ${theme.border} ${theme.textPrimary}`}
+        className={`relative z-10 w-full md:max-w-lg max-h-[90vh] md:max-h-full md:h-full rounded-t-3xl md:rounded-none overflow-y-auto border-t md:border-t-0 md:border-l shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${theme.surfaceElevated} ${theme.border} ${theme.textPrimary}`}
       >
         {/* Large Editorial Photo */}
         <div className="relative h-64 w-full bg-gradient-to-br from-[#16203A] to-[#4A2524] overflow-hidden">
@@ -140,6 +141,16 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
 
         {/* Editorial Body */}
         <div className="p-6 space-y-5">
+          {place.localVerified && (
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-1">
+              <div className="text-xs font-mono-tech uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                <BadgeCheck className="w-4 h-4" />
+                Local-Verified by {place.localVerified.verifiedBy}
+              </div>
+              <p className="text-sm">{place.localVerified.note}</p>
+            </div>
+          )}
+
           {/* One-line story */}
           <p className="text-base leading-relaxed font-medium">{place.tagline}</p>
 

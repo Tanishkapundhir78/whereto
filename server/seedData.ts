@@ -114,6 +114,11 @@ export const SEED_PLACES: Place[] = [
     accentGradient: 'from-rose-400 via-amber-300 to-orange-400',
     source: 'curated',
     discoveredAt: nowIso,
+    localVerified: {
+      verifiedBy: 'Aarav M. (Jaipur Local)',
+      note: 'Sit in the sunlit back courtyard before 10:30 AM for peaceful pour-overs.',
+      submittedAt: nowIso,
+    },
   },
   {
     id: 'jai-2',
@@ -174,6 +179,11 @@ export const SEED_PLACES: Place[] = [
     accentGradient: 'from-amber-400 via-rose-300 to-stone-400',
     source: 'curated',
     discoveredAt: nowIso,
+    localVerified: {
+      verifiedBy: 'Meera S. (Civil Lines)',
+      note: 'Quiet lime-washed corner with killer orange espresso tonic on rainy afternoons.',
+      submittedAt: nowIso,
+    },
   },
   {
     id: 'jai-4',
@@ -204,6 +214,11 @@ export const SEED_PLACES: Place[] = [
     accentGradient: 'from-orange-500 via-rose-500 to-purple-600',
     source: 'curated',
     discoveredAt: nowIso,
+    localVerified: {
+      verifiedBy: 'Kabir R. (Jaipur Trail Runner)',
+      note: 'Walk 250m east along the old wall past the main gate for crowd-free Pink City dusk views.',
+      submittedAt: nowIso,
+    },
   },
   {
     id: 'jai-5',

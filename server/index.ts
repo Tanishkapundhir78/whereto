@@ -1,19 +1,24 @@
-import express from 'express';
+﻿import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import {
   BudgetTier,
   GroupType,
+  GroupVoteOption,
+  GroupVotePoll,
   MoodTag,
   OutingPlan,
+  Place,
   PlaceCategory,
   SharedOuting,
   TimeOfDay,
+  VoteChoice,
   WeatherCondition,
 } from '../shared/types';
 import { addDiscoveredPlaces, getStore, saveStore } from './store';
 import {
+  generateEveningPlan,
   generatePersonalizedOuting,
   pickSurprisePlace,
   scoreAndFilterPlaces,
@@ -232,6 +237,290 @@ app.post('/api/outings/share/:id/react', (req, res) => {
   res.json({ sharedOuting: shared });
 });
 
+// POST /api/outings/evening - Phase 3B: One-tap timed "Plan My Evening" route
+app.post('/api/outings/evening', (req, res) => {
+  const store = getStore();
+  const { citySlug, peopleCount, weather, budgetTier } = req.body as {
+    citySlug?: string;
+    peopleCount?: number;
+    weather?: WeatherCondition;
+    budgetTier?: BudgetTier | 'any';
+  };
+  const cityMeta =
+    store.cities.find((c) => c.slug === (citySlug || 'jaipur')) || store.cities[0];
+
+  const evening = generateEveningPlan(store.places, cityMeta, {
+    peopleCount: peopleCount || 2,
+    weather: weather || 'golden',
+    budgetTier: budgetTier || 'any',
+  });
+
+  res.json({ outing: evening });
+});
+
+function computePollWinner(options: GroupVoteOption[]): string | null {
+  if (options.length === 0) return null;
+  let best = options[0];
+  let bestScore = best.yes * 2 + best.maybe - best.no * 2;
+  for (const opt of options.slice(1)) {
+    const score = opt.yes * 2 + opt.maybe - opt.no * 2;
+    if (score > bestScore || (score === bestScore && opt.yes > best.yes)) {
+      best = opt;
+      bestScore = score;
+    }
+  }
+  return best.id;
+}
+
+// POST /api/votes - Phase 3C: Create a 3-option Group Vote Link (no sign-in needed for voters)
+app.post('/api/votes', (req, res) => {
+  const store = getStore();
+  const { citySlug, title, createdBy, placeIds, weather } = req.body as {
+    citySlug?: string;
+    title?: string;
+    createdBy?: string;
+    placeIds?: string[];
+    weather?: WeatherCondition;
+  };
+  const cityMeta =
+    store.cities.find((c) => c.slug === (citySlug || 'jaipur')) || store.cities[0];
+
+  const scored = scoreAndFilterPlaces(store.places, cityMeta, {
+    citySlug: cityMeta.slug,
+    weather: weather || 'golden',
+    strictContext: false,
+  });
+
+  let selected = (placeIds || [])
+    .map((id) => scored.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  if (selected.length < 3) {
+    const seen = new Set(selected.map((p) => p.id));
+    for (const candidate of scored) {
+      if (!seen.has(candidate.id)) {
+        selected.push(candidate);
+        seen.add(candidate.id);
+      }
+      if (selected.length >= 3) break;
+    }
+  }
+
+  const options: GroupVoteOption[] = selected.slice(0, 3).map((place, idx) => ({
+    id: `opt-${idx + 1}`,
+    place,
+    yes: idx === 0 ? 1 : 0,
+    maybe: 0,
+    no: 0,
+  }));
+
+  const pollId = `vote-${Math.random().toString(36).slice(2, 8)}`;
+  const poll: GroupVotePoll = {
+    id: pollId,
+    title: (title || `${cityMeta.name} Tonight â€” Vote Our Spot`).slice(0, 80),
+    city: cityMeta.name,
+    citySlug: cityMeta.slug,
+    createdBy: (createdBy || 'Host').trim().slice(0, 24),
+    options,
+    votes: [],
+    winnerOptionId: computePollWinner(options),
+    createdAt: new Date().toISOString(),
+  };
+
+  store.groupVotes = store.groupVotes || {};
+  store.groupVotes[pollId] = poll;
+  saveStore(store);
+
+  res.json({ id: pollId, poll });
+});
+
+// GET /api/votes/:id - Retrieve live group vote poll
+app.get('/api/votes/:id', (req, res) => {
+  const store = getStore();
+  const poll = store.groupVotes?.[req.params.id];
+  if (!poll) {
+    res.status(404).json({ error: 'Group vote link not found.' });
+    return;
+  }
+  res.json({ poll });
+});
+
+// POST /api/votes/:id/cast - Cast Yes / Maybe / No votes anonymously (no sign-in)
+app.post('/api/votes/:id/cast', (req, res) => {
+  const store = getStore();
+  const poll = store.groupVotes?.[req.params.id];
+  if (!poll) {
+    res.status(404).json({ error: 'Group vote link not found.' });
+    return;
+  }
+
+  const { voterName, choices } = req.body as {
+    voterName?: string;
+    choices?: Record<string, VoteChoice>;
+  };
+
+  if (!choices || typeof choices !== 'object') {
+    res.status(400).json({ error: 'Vote choices are required.' });
+    return;
+  }
+
+  for (const opt of poll.options) {
+    const ch = choices[opt.id];
+    if (ch === 'yes') opt.yes += 1;
+    else if (ch === 'maybe') opt.maybe += 1;
+    else if (ch === 'no') opt.no += 1;
+  }
+
+  poll.votes.push({
+    id: `vr-${Date.now()}`,
+    voterName: (voterName || 'Friend').trim().slice(0, 24) || 'Friend',
+    choices,
+    createdAt: new Date().toISOString(),
+  });
+  poll.winnerOptionId = computePollWinner(poll.options);
+  saveStore(store);
+
+  res.json({ poll });
+});
+
+// POST /api/places/vibe-photo - Phase 3E: Match uploaded photo visual mood/palette to city spots
+app.post('/api/places/vibe-photo', (req, res) => {
+  const store = getStore();
+  const { citySlug, brightness, warmth, saturation, inferredMoods, caption } = req.body as {
+    citySlug?: string;
+    brightness?: number;
+    warmth?: number;
+    saturation?: number;
+    inferredMoods?: MoodTag[];
+    caption?: string;
+  };
+  const cityMeta =
+    store.cities.find((c) => c.slug === (citySlug || 'jaipur')) || store.cities[0];
+
+  const moodsToMatch: MoodTag[] =
+    inferredMoods && inferredMoods.length > 0 ? inferredMoods : ['cozy', 'main-character'];
+
+  const allInCity = scoreAndFilterPlaces(store.places, cityMeta, {
+    citySlug: cityMeta.slug,
+    strictContext: false,
+  });
+
+  const ranked = allInCity
+    .map((place) => {
+      const overlap = place.moods.filter((m) => moodsToMatch.includes(m)).length;
+      let boost = overlap * 22;
+      if ((brightness ?? 0.5) < 0.35 && place.bestTimes.includes('late-night')) boost += 14;
+      if ((warmth ?? 0.5) > 0.55 && place.bestTimes.includes('golden-hour')) boost += 14;
+      if ((saturation ?? 0.4) > 0.45 && place.category === 'gallery') boost += 10;
+      if (caption && place.tagline.toLowerCase().includes(caption.toLowerCase())) boost += 15;
+      return {
+        ...place,
+        intelligenceScore: Math.min(98, Math.max(45, Math.round(place.intelligenceScore * 0.65 + boost))),
+        summaryReason: `Photo vibe match Â· ${moodsToMatch.slice(0, 2).join(' + ')}`,
+      };
+    })
+    .sort((a, b) => b.intelligenceScore - a.intelligenceScore)
+    .slice(0, 4);
+
+  res.json({
+    detectedMoods: moodsToMatch,
+    places: ranked,
+  });
+});
+
+// POST /api/places/local-submit - Phase 3F: Local-Verified spot submission with photo + short note
+app.post('/api/places/local-submit', (req, res) => {
+  const store = getStore();
+  const {
+    citySlug,
+    name,
+    neighborhood,
+    category,
+    rating,
+    avgCostPerPerson,
+    bestOrder,
+    tagline,
+    verifiedBy,
+    note,
+    photoUrl,
+  } = req.body as {
+    citySlug?: string;
+    name?: string;
+    neighborhood?: string;
+    category?: PlaceCategory;
+    rating?: number;
+    avgCostPerPerson?: number;
+    bestOrder?: string;
+    tagline?: string;
+    verifiedBy?: string;
+    note?: string;
+    photoUrl?: string;
+  };
+
+  if (!name?.trim() || !note?.trim()) {
+    res.status(400).json({ error: 'Place name and local note are required.' });
+    return;
+  }
+
+  const parsedRating = Math.max(3.0, Math.min(5.0, Number(rating || 4.6)));
+  const cityMeta =
+    store.cities.find((c) => c.slug === (citySlug || 'jaipur')) || store.cities[0];
+
+  const nowIso = new Date().toISOString();
+  const cleanPhoto =
+    photoUrl && (photoUrl.startsWith('http') || photoUrl.startsWith('data:image/'))
+      ? photoUrl
+      : undefined;
+
+  const newPlace: Place = {
+    id: `localver-${Date.now().toString(36)}`,
+    name: name.trim().slice(0, 72),
+    city: cityMeta.name,
+    citySlug: cityMeta.slug,
+    neighborhood: (neighborhood || cityMeta.neighborhoods[0] || 'Central').trim().slice(0, 48),
+    category: category || 'cafe',
+    rating: parsedRating,
+    reviewCount: 42,
+    hiddenGemScore: 92,
+    isHiddenGem: true,
+    moods: ['cozy', 'main-character', 'chill-social'],
+    bestWeather: ['sunny', 'breezy', 'cloudy', 'golden', 'rainy'],
+    bestTimes: ['morning', 'afternoon', 'golden-hour', 'night'],
+    budgetTier:
+      (avgCostPerPerson || 400) <= 400
+        ? 'pocket'
+        : (avgCostPerPerson || 400) <= 950
+          ? 'mid'
+          : 'splurge',
+    avgCostPerPerson: Math.max(50, Number(avgCostPerPerson || 420)),
+    currency: cityMeta.currency,
+    currencySymbol: cityMeta.currencySymbol,
+    lat: cityMeta.lat + (Math.random() - 0.5) * 0.018,
+    lng: cityMeta.lng + (Math.random() - 0.5) * 0.018,
+    tagline: (tagline || note).trim().slice(0, 140),
+    description: `${note.trim()} â€” Verified by local ${verifiedBy?.trim() || 'community member'}.`,
+    vibeCheck: note.trim().slice(0, 90),
+    bestOrder: (bestOrder || 'House Special').trim().slice(0, 72),
+    tags: ['local-verified', cityMeta.slug, category || 'cafe'],
+    imageUrl: cleanPhoto,
+    photoUrl: cleanPhoto,
+    accentGradient: 'from-emerald-400 via-amber-300 to-rose-400',
+    source: 'local-verified',
+    discoveredAt: nowIso,
+    localVerified: {
+      verifiedBy: (verifiedBy || 'Local Explorer').trim().slice(0, 36),
+      note: note.trim().slice(0, 180),
+      photoUrl: cleanPhoto,
+      submittedAt: nowIso,
+    },
+  };
+
+  store.places.unshift(newPlace);
+  saveStore(store);
+
+  res.json({ place: newPlace });
+});
+
 // GET /api/discovery/status - Automated place discovery pipeline status & logs
 app.get('/api/discovery/status', (_req, res) => {
   const store = getStore();
@@ -264,8 +553,8 @@ app.post('/api/discovery/scan', async (req, res) => {
     addedPlaces: added,
     message:
       added.length > 0
-        ? `Auto-Radar discovered ${added.length} new ≥3.0★ spot${added.length > 1 ? 's' : ''}!`
-        : 'Auto-Radar scanned live feeds — all current ≥3.0★ spots are synced.',
+        ? `Auto-Radar discovered ${added.length} new â‰¥3.0â˜… spot${added.length > 1 ? 's' : ''}!`
+        : 'Auto-Radar scanned live feeds â€” all current â‰¥3.0â˜… spots are synced.',
   });
 });
 
@@ -292,5 +581,5 @@ if (fs.existsSync(distDir)) {
 startAutoDiscoveryScheduler();
 
 app.listen(PORT, () => {
-  console.log(`✨ Whereto Intelligence Server running on http://localhost:${PORT}`);
+  console.log(`âœ¨ Whereto Intelligence Server running on http://localhost:${PORT}`);
 });

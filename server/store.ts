@@ -3,6 +3,7 @@ import path from 'path';
 import {
   CityMeta,
   DiscoveryLogEntry,
+  GroupVotePoll,
   Place,
   SharedOuting,
 } from '../shared/types';
@@ -15,6 +16,7 @@ export interface StoreSchema {
   cities: CityMeta[];
   places: Place[];
   sharedOutings: Record<string, SharedOuting>;
+  groupVotes?: Record<string, GroupVotePoll>;
   discoveryLogs: DiscoveryLogEntry[];
   lastAutoDiscoveryAt: string;
 }
@@ -58,7 +60,8 @@ function dedupeCityPhotos(places: Place[]): Place[] {
 
 function buildFreshInitialStore(
   existingSharedOutings: Record<string, SharedOuting> = {},
-  existingLogs: DiscoveryLogEntry[] = []
+  existingLogs: DiscoveryLogEntry[] = [],
+  existingVotes: Record<string, GroupVotePoll> = {}
 ): StoreSchema {
   const seedFiltered = SEED_PLACES.filter((p) => p.rating >= 3.0).map(enrichPlacePhoto);
   const { cities, places } = buildAllGeoCitiesAndPlaces(SEED_CITIES, seedFiltered);
@@ -67,6 +70,7 @@ function buildFreshInitialStore(
     cities,
     places: dedupeCityPhotos(places.filter((p) => p.rating >= 3.0).map(enrichPlacePhoto)),
     sharedOutings: existingSharedOutings,
+    groupVotes: existingVotes,
     discoveryLogs: existingLogs,
     lastAutoDiscoveryAt: new Date().toISOString(),
   };
@@ -90,12 +94,14 @@ function ensureStoreFile(): StoreSchema {
       // Upgrade seamlessly to full all-India catalog & distinct vibes while keeping shared outings!
       const upgraded = buildFreshInitialStore(
         parsed.sharedOutings || {},
-        parsed.discoveryLogs || []
+        parsed.discoveryLogs || [],
+        parsed.groupVotes || {}
       );
       fs.writeFileSync(STORE_PATH, JSON.stringify(upgraded, null, 2), 'utf-8');
       return upgraded;
     }
 
+    parsed.groupVotes = parsed.groupVotes || {};
     parsed.places = dedupeCityPhotos(
       (parsed.places || []).filter((p) => p.rating >= 3.0).map(enrichPlacePhoto)
     );

@@ -2,12 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import confetti from 'canvas-confetti';
 import {
   AlertCircle,
+  BadgeCheck,
+  Camera,
   Check,
-  Compass,
+  Clock,
   Copy,
   Dices,
   Gem,
   Globe2,
+  LayoutGrid,
   Loader2,
   LocateFixed,
   MapPin,
@@ -21,12 +24,14 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Vote,
 } from 'lucide-react';
 import {
   AutoDiscoveryStatus,
   BudgetTier,
   CityMeta,
   GeoStateRegion,
+  GroupVotePoll,
   LiveWeather,
   MoodTag,
   PlaceCategory,
@@ -45,6 +50,11 @@ import { AutoDiscoveryModal } from './components/AutoDiscoveryModal';
 import { RealTimeMap } from './components/RealTimeMap';
 import { GalaxyIntro } from './components/GalaxyIntro';
 import { RefineDrawer } from './components/RefineDrawer';
+import { VibeGalaxyView } from './components/VibeGalaxyView';
+import { PlanEveningModal } from './components/PlanEveningModal';
+import { GroupVoteView } from './components/GroupVoteView';
+import { VibePhotoModal } from './components/VibePhotoModal';
+import { LocalSubmitModal } from './components/LocalSubmitModal';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
   const h = new Date().getHours();
@@ -55,7 +65,6 @@ function detectCurrentTimeOfDay(): TimeOfDay {
   return 'late-night';
 }
 
-// Exactly 8 vibe chips as designed in Phase 2
 const VIBE_CHIPS: { key: MoodTag; label: string; emoji: string }[] = [
   { key: 'cozy', label: 'Cozy', emoji: '☕' },
   { key: 'main-character', label: 'Main Character', emoji: '🎬' },
@@ -98,11 +107,12 @@ const QUICK_ORIGIN_OPTIONS: Array<{ label: string; lat: number; lng: number }> =
 export function App() {
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('outing')) return false;
+    if (params.get('outing') || params.get('vote')) return false;
     return !sessionStorage.getItem('whereto_intro_seen');
   });
 
   const [colorMode, setColorMode] = useState<'light' | 'dark'>('light');
+  const [viewMode, setViewMode] = useState<'list' | 'map' | 'galaxy'>('list');
   const [cities, setCities] = useState<CityMeta[]>([]);
   const [geoStates, setGeoStates] = useState<GeoStateRegion[]>([]);
   const [citySlug, setCitySlug] = useState<string>(() => {
@@ -114,7 +124,7 @@ export function App() {
   const [initialBooting, setInitialBooting] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Smart filter state: 3 smart defaults + 8-chip vibe row + Refine drawer
+  // Filters
   const [mood, setMood] = useState<MoodTag | 'any'>('any');
   const [weather, setWeather] = useState<WeatherCondition>('golden');
   const [weatherOverridden, setWeatherOverridden] = useState<boolean>(false);
@@ -127,18 +137,20 @@ export function App() {
   const [minRating, setMinRating] = useState<number>(3.0);
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Origin for real-time distance calculation
+  // Origin for real-time distance
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [originLabel, setOriginLabel] = useState<string>('');
   const manualOriginChosenRef = useRef<boolean>(false);
 
-  // UI panels & drawers
-  const [showLiveMap, setShowLiveMap] = useState<boolean>(true);
+  // Drawers & Modals
   const [highlightedPlaceId, setHighlightedPlaceId] = useState<string | null>(null);
   const [refineOpen, setRefineOpen] = useState<boolean>(false);
   const [selectedPlace, setSelectedPlace] = useState<ScoredPlace | null>(null);
   const [customOutingStops, setCustomOutingStops] = useState<ScoredPlace[]>([]);
   const [outingModalOpen, setOutingModalOpen] = useState<boolean>(false);
+  const [eveningModalOpen, setEveningModalOpen] = useState<boolean>(false);
+  const [vibePhotoOpen, setVibePhotoOpen] = useState<boolean>(false);
+  const [localSubmitOpen, setLocalSubmitOpen] = useState<boolean>(false);
   const [surpriseOpen, setSurpriseOpen] = useState<boolean>(false);
   const [surpriseSpinning, setSurpriseSpinning] = useState<boolean>(false);
   const [surprisePick, setSurprisePick] = useState<ScoredPlace | null>(null);
@@ -150,8 +162,8 @@ export function App() {
   const lastDiscoveryCountRef = useRef<number>(0);
 
   const [sharedOutingView, setSharedOutingView] = useState<SharedOuting | null>(null);
+  const [groupVoteView, setGroupVoteView] = useState<GroupVotePoll | null>(null);
 
-  // Sync light/dark theme attribute on <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', colorMode);
   }, [colorMode]);
@@ -224,9 +236,7 @@ export function App() {
         const data = (await res.json()) as { states: GeoStateRegion[] };
         setGeoStates(data.states || []);
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
   }, []);
 
   const fetchWeatherForCity = useCallback(async (slug: string) => {
@@ -237,9 +247,7 @@ export function App() {
       setLiveWeather(data.weather);
       setWeather(data.weather.condition);
       setWeatherOverridden(false);
-    } catch {
-      // fallback silently
-    }
+    } catch {}
   }, []);
 
   const fetchPlaces = useCallback(async () => {
@@ -268,7 +276,7 @@ export function App() {
       const data = (await res.json()) as { places: ScoredPlace[] };
       setPlaces(data.places);
     } catch {
-      setLoadError('Unable to reach Whereto server right now. Retrying or tap Retry below.');
+      setLoadError('Unable to reach Whereto server right now. Tap Retry below.');
     } finally {
       setLoadingPlaces(false);
       setInitialBooting(false);
@@ -306,9 +314,7 @@ export function App() {
       }
       lastDiscoveryCountRef.current = data.status.totalAutoAdded;
       setDiscoveryStatus(data.status);
-    } catch {
-      // ignore
-    }
+    } catch {}
   }, [fetchCities, fetchPlaces, showToast]);
 
   const loadSharedOutingById = useCallback(
@@ -316,9 +322,11 @@ export function App() {
       const res = await fetch(`/api/outings/share/${encodeURIComponent(id)}`);
       if (res.ok) {
         const data = (await res.json()) as { sharedOuting: SharedOuting };
+        setGroupVoteView(null);
         setSharedOutingView(data.sharedOuting);
         setCitySlug(data.sharedOuting.citySlug);
         setOutingModalOpen(false);
+        setEveningModalOpen(false);
         setShowIntro(false);
       } else {
         showToast('Could not find that shared outing link.');
@@ -327,7 +335,23 @@ export function App() {
     [showToast]
   );
 
-  // Initial load + cold-start friendly retry + Render keep-alive ping
+  const loadVotePollById = useCallback(
+    async (id: string) => {
+      const res = await fetch(`/api/votes/${encodeURIComponent(id)}`);
+      if (res.ok) {
+        const data = (await res.json()) as { poll: GroupVotePoll };
+        setSharedOutingView(null);
+        setGroupVoteView(data.poll);
+        setCitySlug(data.poll.citySlug);
+        setEveningModalOpen(false);
+        setShowIntro(false);
+      } else {
+        showToast('Could not find that group vote link.');
+      }
+    },
+    [showToast]
+  );
+
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -340,9 +364,10 @@ export function App() {
 
     const params = new URLSearchParams(window.location.search);
     const sharedId = params.get('outing');
+    const voteId = params.get('vote');
     if (sharedId) loadSharedOutingById(sharedId);
+    else if (voteId) loadVotePollById(voteId);
 
-    // Keep-alive health ping every 4 mins while open to reduce cold starts
     const keepAlive = setInterval(() => {
       if (!document.hidden) fetch('/api/health').catch(() => {});
     }, 240000);
@@ -351,7 +376,7 @@ export function App() {
       mounted = false;
       clearInterval(keepAlive);
     };
-  }, [fetchCities, fetchGeoDirectory, fetchDiscoveryStatus, loadSharedOutingById]);
+  }, [fetchCities, fetchGeoDirectory, fetchDiscoveryStatus, loadSharedOutingById, loadVotePollById]);
 
   useEffect(() => {
     fetchWeatherForCity(citySlug);
@@ -398,6 +423,29 @@ export function App() {
     }
   };
 
+  const handleStartQuickGroupVote = async () => {
+    try {
+      const topIds = (customOutingStops.length >= 3 ? customOutingStops : places)
+        .slice(0, 3)
+        .map((p) => p.id);
+      const res = await fetch('/api/votes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          citySlug: currentCity.slug,
+          title: `${currentCity.name} Tonight — Vote Our Spot`,
+          placeIds: topIds,
+          weather,
+        }),
+      });
+      const data = (await res.json()) as { id: string; poll: GroupVotePoll };
+      window.history.replaceState({}, '', `/?vote=${data.id}`);
+      setGroupVoteView(data.poll);
+    } catch {
+      showToast('Could not create group vote link right now.');
+    }
+  };
+
   const handleUseGps = () => {
     if (!navigator.geolocation) {
       showToast('Geolocation not supported in this browser.');
@@ -440,7 +488,6 @@ export function App() {
     [places]
   );
 
-  // Authentic ranking shift banner from live Open-Meteo or active context
   const rankingShiftMessage = useMemo(() => {
     const tempText = liveWeather ? `${liveWeather.tempC}°C` : '';
     if (weather === 'rainy') {
@@ -473,11 +520,9 @@ export function App() {
     (minRating > 3.0 ? 1 : 0);
 
   return (
-    <div className={`min-h-screen pb-20 md:pb-10 transition-colors duration-200 ${theme.pageBg} ${theme.textPrimary}`}>
-      {/* PHASE 1: Three.js Spiral Galaxy Cinematic Intro */}
+    <div className={`min-h-screen pb-24 md:pb-10 transition-colors duration-200 ${theme.pageBg} ${theme.textPrimary}`}>
       <GalaxyIntro isOpen={showIntro} onComplete={() => setShowIntro(false)} />
 
-      {/* Toast */}
       {toastMessage && (
         <div
           role="status"
@@ -488,39 +533,38 @@ export function App() {
         </div>
       )}
 
-      {/* Unified Header */}
+      {/* Header */}
       <header className={`sticky top-0 z-40 border-b ${theme.surface} ${theme.border}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setSharedOutingView(null);
-                window.history.replaceState({}, '', '/');
-              }}
-              className="flex items-center gap-2.5 text-left cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-full bg-[#0B1020] border border-[#FAF5ED]/20 flex items-center justify-center">
-                <span className="w-3 h-3 rounded-full bg-[#E05A47]" />
+          <button
+            type="button"
+            onClick={() => {
+              setSharedOutingView(null);
+              setGroupVoteView(null);
+              window.history.replaceState({}, '', '/');
+            }}
+            className="flex items-center gap-2.5 text-left cursor-pointer"
+          >
+            <div className="w-9 h-9 rounded-full bg-[#0B1020] border border-[#FAF5ED]/20 flex items-center justify-center">
+              <span className="w-3 h-3 rounded-full bg-[#E05A47]" />
+            </div>
+            <div>
+              <div className="font-editorial text-2xl leading-none tracking-tight">
+                Whereto<span className="text-[#E05A47]">.</span>
               </div>
-              <div>
-                <div className="font-editorial text-2xl leading-none tracking-tight">
-                  Whereto<span className="text-[#E05A47]">.</span>
-                </div>
-                <div className={`text-xs ${theme.textMuted}`}>
-                  {currentCity.name}, {currentCity.region}
-                </div>
+              <div className={`text-xs ${theme.textMuted}`}>
+                {currentCity.name}, {currentCity.region}
               </div>
-            </button>
-          </div>
+            </div>
+          </button>
 
-          {/* All-India & Global City Selector */}
           <div className="flex items-center gap-2 flex-1 max-w-md justify-center">
             <select
               aria-label="Select City"
               value={citySlug}
               onChange={(e) => {
                 setSharedOutingView(null);
+                setGroupVoteView(null);
                 setCitySlug(e.target.value);
               }}
               className={`w-full sm:w-auto min-w-[200px] px-4 py-2 rounded-full border text-sm font-semibold bg-transparent cursor-pointer ${theme.border}`}
@@ -533,7 +577,6 @@ export function App() {
             </select>
           </div>
 
-          {/* Header Controls */}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -541,8 +584,8 @@ export function App() {
                 sessionStorage.removeItem('whereto_intro_seen');
                 setShowIntro(true);
               }}
-              aria-label="Replay galaxy intro"
-              title="Replay galaxy intro"
+              aria-label="Replay intro"
+              title="Replay intro"
               className={`p-2.5 rounded-full border ${theme.border} hover:opacity-80 cursor-pointer`}
             >
               <Play className="w-3.5 h-3.5" />
@@ -552,7 +595,6 @@ export function App() {
               type="button"
               onClick={() => setColorMode((m) => (m === 'light' ? 'dark' : 'light'))}
               aria-label={`Switch to ${colorMode === 'light' ? 'dark' : 'light'} mode`}
-              title={`Switch to ${colorMode === 'light' ? 'dark' : 'light'} mode`}
               className={`p-2.5 rounded-full border ${theme.border} hover:opacity-80 cursor-pointer`}
             >
               {colorMode === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
@@ -593,14 +635,25 @@ export function App() {
         </div>
       </header>
 
-      {/* Friendly Cold-Start Loading Screen (e.g. Render wake-up) */}
       {initialBooting ? (
         <main className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
           <Loader2 className="w-8 h-8 mx-auto animate-spin text-[#E05A47]" />
           <h1 className="font-editorial text-3xl">Waking up Whereto...</h1>
           <p className={`text-sm ${theme.textMuted}`}>
-            Fetching real-time weather and curated 3.0★+ spots for {currentCity.name}. This takes a moment if the server was resting.
+            Fetching live Open-Meteo weather and 3.0★+ spots for {currentCity.name}.
           </p>
+        </main>
+      ) : groupVoteView ? (
+        <main>
+          <GroupVoteView
+            poll={groupVoteView}
+            theme={theme}
+            onExitVoteView={() => {
+              setGroupVoteView(null);
+              window.history.replaceState({}, '', '/');
+            }}
+            onPollUpdated={setGroupVoteView}
+          />
         </main>
       ) : sharedOutingView ? (
         <main>
@@ -616,7 +669,7 @@ export function App() {
         </main>
       ) : (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-          {/* Editorial Hero + Authentic Open-Meteo Status */}
+          {/* Editorial Hero + Phase 3 Action Suite */}
           <section className={`rounded-[var(--wt-radius-panel)] border p-6 sm:p-8 space-y-5 ${theme.surface} ${theme.border}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -693,15 +746,43 @@ export function App() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEveningModalOpen(true)}
+                  className="px-5 py-2.5 rounded-full bg-[#E05A47] hover:bg-[#c94836] text-white font-semibold text-sm flex items-center gap-2 shadow-sm cursor-pointer transition"
+                >
+                  <Clock className="w-4 h-4" />
+                  Plan My Evening
+                </button>
+
                 <button
                   type="button"
                   onClick={handleSurpriseMe}
-                  className="px-5 py-2.5 rounded-full bg-[#E05A47] hover:bg-[#c94836] text-white font-semibold text-sm flex items-center gap-2 shadow-sm cursor-pointer transition"
+                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
                 >
-                  <Dices className="w-4 h-4" />
+                  <Dices className="w-4 h-4 text-[#E05A47]" />
                   Surprise Me
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setVibePhotoOpen(true)}
+                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
+                >
+                  <Camera className="w-4 h-4 text-[#E05A47]" />
+                  Vibe From Photo
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleStartQuickGroupVote}
+                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
+                >
+                  <Vote className="w-4 h-4 text-[#E05A47]" />
+                  Group Vote Link
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setHiddenGemsOnly((v) => !v)}
@@ -714,13 +795,14 @@ export function App() {
                   <Gem className="w-4 h-4 text-[#C026D3]" />
                   Hidden Gems
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => setShowLiveMap((v) => !v)}
+                  onClick={() => setLocalSubmitOpen(true)}
                   className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
                 >
-                  <Globe2 className="w-4 h-4 text-[#E05A47]" />
-                  {showLiveMap ? 'Hide Map' : 'Show Map'}
+                  <BadgeCheck className="w-4 h-4 text-emerald-600" />
+                  Verify Local Spot
                 </button>
               </div>
             </div>
@@ -732,33 +814,8 @@ export function App() {
             <span className="font-medium">{rankingShiftMessage}</span>
           </div>
 
-          {/* Real-Time Map (Skeleton, Clustered Pins, Synced with Cards) */}
-          {showLiveMap && (
-            <RealTimeMap
-              cities={cities}
-              geoStates={geoStates}
-              currentCity={currentCity}
-              places={places}
-              highlightedPlaceId={highlightedPlaceId}
-              theme={theme}
-              onSelectCity={(slug) => setCitySlug(slug)}
-              onHighlightPlace={(place) => {
-                setHighlightedPlaceId(place.id);
-                const el = document.getElementById(`place-card-${place.id}`);
-                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              }}
-              onSelectPlace={(place) => setSelectedPlace(place)}
-              onCityDiscovered={async (city, msg) => {
-                await fetchCities();
-                setCitySlug(city.slug);
-                showToast(msg);
-              }}
-            />
-          )}
-
-          {/* Focused Filter Bar: 3 Smart Defaults + 8-Chip Vibe Row + Refine Button */}
+          {/* Focused Filter Bar: 3 Smart Defaults + 8-Chip Vibe Row + Refine */}
           <section className={`rounded-[var(--wt-radius-panel)] border p-4 sm:p-5 space-y-4 ${theme.surface} ${theme.border}`}>
-            {/* Search + 3 Smart Defaults (Weather, Time, Budget) + Refine */}
             <div className="flex flex-wrap items-center gap-2.5">
               <div className={`flex items-center gap-2 flex-1 min-w-[200px] px-3.5 py-2 rounded-full border ${theme.border} ${theme.surfaceElevated}`}>
                 <Search className="w-4 h-4 opacity-60 shrink-0" />
@@ -826,7 +883,6 @@ export function App() {
               </button>
             </div>
 
-            {/* 8-Chip Vibe Row */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
               {VIBE_CHIPS.map((v) => {
                 const active = mood === v.key;
@@ -848,7 +904,67 @@ export function App() {
             </div>
           </section>
 
-          {/* Error State */}
+          {/* View Mode Toggle: Galaxy View | Map View | List View */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl font-bold">
+                {places.length} curated {places.length === 1 ? 'place' : 'places'} in {currentCity.name}
+              </h2>
+              {mood !== 'any' && (
+                <button
+                  type="button"
+                  onClick={() => setMood('any')}
+                  className="text-sm font-semibold text-[var(--wt-accent-text)] underline underline-offset-4 cursor-pointer"
+                >
+                  Clear {mood.replace('-', ' ')}
+                </button>
+              )}
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Discovery view mode"
+              className={`inline-flex items-center p-1 rounded-full border ${theme.border} ${theme.surfaceElevated}`}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'galaxy'}
+                onClick={() => setViewMode('galaxy')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'galaxy' ? 'bg-[#E05A47] text-white' : theme.textMuted
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Vibe Galaxy
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'map'}
+                onClick={() => setViewMode('map')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'map' ? 'bg-[#E05A47] text-white' : theme.textMuted
+                }`}
+              >
+                <Globe2 className="w-3.5 h-3.5" />
+                Map View
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'list'}
+                onClick={() => setViewMode('list')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'list' ? 'bg-[#E05A47] text-white' : theme.textMuted
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                List View
+              </button>
+            </div>
+          </div>
+
           {loadError && (
             <div className={`rounded-2xl border p-6 flex flex-wrap items-center justify-between gap-4 ${theme.border} ${theme.surfaceElevated}`}>
               <div className="flex items-center gap-3 text-sm">
@@ -865,23 +981,43 @@ export function App() {
             </div>
           )}
 
-          {/* Results Count */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xl font-bold">
-              {places.length} curated {places.length === 1 ? 'place' : 'places'} in {currentCity.name}
-            </h2>
-            {mood !== 'any' && (
-              <button
-                type="button"
-                onClick={() => setMood('any')}
-                className="text-sm font-semibold text-[var(--wt-accent-text)] underline underline-offset-4 cursor-pointer"
-              >
-                Clear {mood.replace('-', ' ')} vibe
-              </button>
-            )}
-          </div>
+          {/* Active View: Vibe Galaxy, Map View, or List View */}
+          {viewMode === 'galaxy' && (
+            <VibeGalaxyView
+              places={places}
+              cityName={currentCity.name}
+              activeMood={mood}
+              theme={theme}
+              onSelectPlace={(p) => {
+                setHighlightedPlaceId(p.id);
+                setSelectedPlace(p);
+              }}
+            />
+          )}
 
-          {/* Cards Grid */}
+          {viewMode === 'map' && (
+            <RealTimeMap
+              cities={cities}
+              geoStates={geoStates}
+              currentCity={currentCity}
+              places={places}
+              highlightedPlaceId={highlightedPlaceId}
+              theme={theme}
+              onSelectCity={(slug) => setCitySlug(slug)}
+              onHighlightPlace={(place) => {
+                setHighlightedPlaceId(place.id);
+                const el = document.getElementById(`place-card-${place.id}`);
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
+              onSelectPlace={(place) => setSelectedPlace(place)}
+              onCityDiscovered={async (city, msg) => {
+                await fetchCities();
+                setCitySlug(city.slug);
+                showToast(msg);
+              }}
+            />
+          )}
+
           {loadingPlaces ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -923,14 +1059,13 @@ export function App() {
             </section>
           )}
 
-          {/* Shareable Link Footer */}
           <footer className={`rounded-[var(--wt-radius-panel)] border p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${theme.surface} ${theme.border}`}>
             <div>
               <div className="font-editorial text-2xl">
                 Share Whereto<span className="text-[#E05A47]">.</span>
               </div>
               <p className={`text-sm ${theme.textMuted}`}>
-                Send this {currentCity.name} view or create a shared squad outing link.
+                Send this {currentCity.name} view or start a live squad vote link.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
@@ -954,42 +1089,42 @@ export function App() {
       )}
 
       {/* Mobile-First Thumb-Reachable Bottom Action Bar */}
-      {!sharedOutingView && !showIntro && (
+      {!sharedOutingView && !groupVoteView && !showIntro && (
         <nav
           aria-label="Quick actions"
-          className={`md:hidden fixed bottom-0 inset-x-0 z-40 border-t px-4 py-2.5 flex items-center justify-around ${theme.surface} ${theme.border}`}
+          className={`md:hidden fixed bottom-0 inset-x-0 z-40 border-t px-3 py-2.5 flex items-center justify-around ${theme.surface} ${theme.border}`}
         >
           <button
             type="button"
-            onClick={handleSurpriseMe}
-            className="flex flex-col items-center gap-0.5 text-xs font-semibold text-[#E05A47]"
+            onClick={() => setViewMode((v) => (v === 'galaxy' ? 'list' : 'galaxy'))}
+            className={`flex flex-col items-center gap-0.5 text-xs font-semibold ${viewMode === 'galaxy' ? 'text-[#E05A47]' : ''}`}
           >
-            <Dices className="w-5 h-5" />
-            Surprise
+            <Sparkles className="w-5 h-5" />
+            Galaxy
           </button>
           <button
             type="button"
-            onClick={() => setRefineOpen(true)}
-            className="flex flex-col items-center gap-0.5 text-xs font-semibold"
-          >
-            <SlidersHorizontal className="w-5 h-5" />
-            Refine
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowLiveMap((v) => !v)}
-            className="flex flex-col items-center gap-0.5 text-xs font-semibold"
+            onClick={() => setViewMode((v) => (v === 'map' ? 'list' : 'map'))}
+            className={`flex flex-col items-center gap-0.5 text-xs font-semibold ${viewMode === 'map' ? 'text-[#E05A47]' : ''}`}
           >
             <Globe2 className="w-5 h-5" />
-            {showLiveMap ? 'Hide Map' : 'Map'}
+            Map
           </button>
           <button
             type="button"
-            onClick={() => setOutingModalOpen(true)}
+            onClick={() => setEveningModalOpen(true)}
+            className="flex flex-col items-center gap-0.5 text-xs font-semibold text-[#E05A47]"
+          >
+            <Clock className="w-5 h-5" />
+            Evening
+          </button>
+          <button
+            type="button"
+            onClick={handleStartQuickGroupVote}
             className="flex flex-col items-center gap-0.5 text-xs font-semibold"
           >
-            <Route className="w-5 h-5" />
-            Outing ({customOutingStops.length})
+            <Vote className="w-5 h-5" />
+            Vote
           </button>
         </nav>
       )}
@@ -1017,6 +1152,42 @@ export function App() {
         }
         onClose={() => setSelectedPlace(null)}
         onToggleOutingStop={toggleOutingStop}
+      />
+
+      <PlanEveningModal
+        isOpen={eveningModalOpen}
+        city={currentCity}
+        weather={weather}
+        budgetTier={budgetTier}
+        theme={theme}
+        onClose={() => setEveningModalOpen(false)}
+        onOpenSharedOuting={(shareId) => {
+          window.history.replaceState({}, '', `/?outing=${shareId}`);
+          loadSharedOutingById(shareId);
+        }}
+        onOpenVotePoll={(pollId) => {
+          window.history.replaceState({}, '', `/?vote=${pollId}`);
+          loadVotePollById(pollId);
+        }}
+      />
+
+      <VibePhotoModal
+        isOpen={vibePhotoOpen}
+        city={currentCity}
+        theme={theme}
+        onClose={() => setVibePhotoOpen(false)}
+        onSelectPlace={(p) => setSelectedPlace(p)}
+      />
+
+      <LocalSubmitModal
+        isOpen={localSubmitOpen}
+        city={currentCity}
+        theme={theme}
+        onClose={() => setLocalSubmitOpen(false)}
+        onSubmitted={(name) => {
+          showToast(`Published Local-Verified spot: ${name}!`);
+          fetchPlaces();
+        }}
       />
 
       <SurpriseMeModal

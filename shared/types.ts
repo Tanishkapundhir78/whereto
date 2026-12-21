@@ -44,6 +44,13 @@ export type ThemeKey =
   | 'bengaluru'
   | 'dynamic';
 
+export interface LocalVerification {
+  verifiedBy: string;
+  note: string;
+  photoUrl?: string;
+  submittedAt: string;
+}
+
 export interface Place {
   id: string;
   name: string;
@@ -72,9 +79,10 @@ export interface Place {
   imageUrl?: string;
   photoUrl?: string;
   accentGradient: string;
-  source: 'curated' | 'auto-osm' | 'auto-feed';
+  source: 'curated' | 'auto-osm' | 'auto-feed' | 'local-verified';
   discoveredAt: string;
   isNewDiscovery?: boolean;
+  localVerified?: LocalVerification;
 }
 
 export interface ScoredPlace extends Place {
@@ -200,4 +208,33 @@ export interface GeoStateRegion {
   lat: number;
   lng: number;
   places: GeoDistrictCity[];
+}
+
+export type VoteChoice = 'yes' | 'maybe' | 'no';
+
+export interface GroupVoteOption {
+  id: string;
+  place: ScoredPlace;
+  yes: number;
+  maybe: number;
+  no: number;
+}
+
+export interface GroupVoteRecord {
+  id: string;
+  voterName: string;
+  choices: Record<string, VoteChoice>;
+  createdAt: string;
+}
+
+export interface GroupVotePoll {
+  id: string;
+  title: string;
+  city: string;
+  citySlug: string;
+  createdBy: string;
+  options: GroupVoteOption[];
+  votes: GroupVoteRecord[];
+  winnerOptionId: string | null;
+  createdAt: string;
 }
