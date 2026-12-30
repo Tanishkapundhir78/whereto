@@ -385,9 +385,15 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Best time & Honest Hours */}
-          <div className={`p-4 rounded-2xl border space-y-1.5 ${theme.border} ${theme.surface}`}>
-            <div className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-semibold text-[var(--wt-accent-text)]">
+          {/* Best time & Honest Hours — Powder Blue */}
+          <div
+            className="p-4 rounded-2xl border space-y-1.5"
+            style={{ backgroundColor: 'var(--wt-powder)', borderColor: 'var(--wt-powder-border)' }}
+          >
+            <div
+              className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-semibold"
+              style={{ color: 'var(--wt-powder-text)' }}
+            >
               <Clock className="w-3.5 h-3.5" />
               Best time to go & Hours
             </div>
@@ -400,18 +406,30 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </p>
           </div>
 
-          {/* Don't leave without ordering */}
-          <div className={`p-4 rounded-2xl border space-y-1 ${theme.border} ${theme.surface}`}>
-            <div className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-semibold text-[var(--wt-accent-text)]">
+          {/* Don't leave without ordering — Soft Peach */}
+          <div
+            className="p-4 rounded-2xl border space-y-1"
+            style={{ backgroundColor: 'var(--wt-peach)', borderColor: 'var(--wt-peach-border)' }}
+          >
+            <div
+              className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-semibold"
+              style={{ color: 'var(--wt-peach-text)' }}
+            >
               <UtensilsCrossed className="w-3.5 h-3.5" />
               Don’t leave without ordering
             </div>
             <p className="text-sm font-semibold">{place.bestOrder}</p>
           </div>
 
-          {/* Weather- & Vibe-Derived Outfit Recommendation */}
-          <div className={`p-4 rounded-2xl border space-y-1 ${theme.border} ${theme.surface}`}>
-            <div className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-semibold text-[var(--wt-accent-text)]">
+          {/* Weather- & Vibe-Derived Outfit Recommendation — Dusty Rose */}
+          <div
+            className="p-4 rounded-2xl border space-y-1"
+            style={{ backgroundColor: 'var(--wt-rose)', borderColor: 'var(--wt-rose-border)' }}
+          >
+            <div
+              className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-semibold"
+              style={{ color: 'var(--wt-rose-text)' }}
+            >
               <Shirt className="w-3.5 h-3.5" />
               What to wear ({weather} · {place.inferredEnvironment})
             </div>
@@ -428,9 +446,12 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </p>
           </div>
 
-          {/* Crowd Intelligence */}
+          {/* Crowd Intelligence — Sage Green */}
           {crowd && (
-            <div className={`p-4 rounded-2xl border space-y-3 ${theme.border} ${theme.surface}`}>
+            <div
+              className="p-4 rounded-2xl border space-y-3"
+              style={{ backgroundColor: 'var(--wt-sage)', borderColor: 'var(--wt-sage-border)' }}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-mono-tech uppercase tracking-wider font-bold flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5 text-[#E05A47]" />
@@ -482,9 +503,12 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Plan B: Intelligent Alternatives */}
+          {/* Plan B: Intelligent Alternatives — Soft Lavender */}
           {planB && planB.alternatives.length > 0 && (
-            <div className={`p-4 rounded-2xl border space-y-2.5 ${theme.border} ${theme.surface}`}>
+            <div
+              className="p-4 rounded-2xl border space-y-2.5"
+              style={{ backgroundColor: 'var(--wt-lavender)', borderColor: 'var(--wt-lavender-border)' }}
+            >
               <div className="text-xs font-mono-tech uppercase tracking-wider font-bold flex items-center gap-1.5 text-[var(--wt-accent-text)]">
                 <ShieldAlert className="w-4 h-4" />
                 Plan B: Intelligent Alternatives
@@ -511,8 +535,11 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Budget Estimator */}
-          <section className={`p-5 rounded-2xl border space-y-4 ${theme.border}`}>
+          {/* Budget Estimator — Butter Yellow */}
+          <section
+            className="p-5 rounded-2xl border space-y-4"
+            style={{ backgroundColor: 'var(--wt-butter)', borderColor: 'var(--wt-butter-border)' }}
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-base">
                 <Wallet className="w-4 h-4 text-[#E05A47]" />

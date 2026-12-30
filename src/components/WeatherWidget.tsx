@@ -86,29 +86,39 @@ export const WeatherWidget: React.FC<Props> = ({
   }
 
   return (
-    <div className={`rounded-2xl border p-4 space-y-3 transition-all duration-200 ${theme.border} ${theme.surfaceElevated}`}>
+    <div
+      className="rounded-2xl border p-4 space-y-3 transition-all duration-200 shadow-sm"
+      style={{
+        backgroundColor: 'var(--wt-powder)',
+        borderColor: 'var(--wt-powder-border)',
+        color: 'var(--wt-powder-text)',
+      }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className={`w-11 h-11 rounded-2xl flex items-center justify-center border ${theme.border} ${theme.surface}`}>
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center border bg-white/75 dark:bg-black/20"
+            style={{ borderColor: 'var(--wt-powder-border)' }}
+          >
             <WeatherIcon weather={liveWeather} />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-2xl font-bold font-mono-tech leading-none">
+              <span className="text-2xl font-bold font-mono-tech leading-none text-[var(--wt-text)]">
                 {liveWeather.tempC}°C
               </span>
               <span className="text-sm font-semibold">{liveWeather.label}</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-mono-tech font-bold ${
                   overridden
-                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                    : 'bg-emerald-600 text-white'
+                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                    : 'bg-[#26354A] text-[#FAF9F6]'
                 }`}
               >
                 {overridden ? 'MANUAL' : 'LIVE'}
               </span>
             </div>
-            <div className={`text-xs mt-1 flex flex-wrap items-center gap-2 ${theme.textMuted}`}>
+            <div className="text-xs mt-1 flex flex-wrap items-center gap-2 opacity-85">
               <span>{cityName}</span>
               <span>·</span>
               <span>Feels {liveWeather.feelsLikeC ?? liveWeather.tempC}°C</span>

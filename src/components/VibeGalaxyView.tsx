@@ -354,13 +354,14 @@ export const VibeGalaxyView: React.FC<Props> = ({
 
   return (
     <section
-      className={`rounded-[var(--wt-radius-panel)] border overflow-hidden shadow-lg ${theme.surfaceElevated} ${theme.border}`}
+      className="rounded-[var(--wt-radius-panel)] border overflow-hidden shadow-lg text-[#FAF9F6]"
+      style={{ backgroundColor: '#26354A', borderColor: 'rgba(250,249,246,0.16)' }}
     >
-      <div className={`px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3 ${theme.border}`}>
+      <div className="px-5 py-3.5 border-b border-white/15 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm font-bold">
-          <Sparkles className="w-4 h-4 text-[#E05A47]" />
+          <Sparkles className="w-4 h-4 text-[#F6EDC9]" />
           <span>Vibe Galaxy · {cityName}</span>
-          <span className={`text-xs font-normal ${theme.textMuted}`}>
+          <span className="text-xs font-normal text-[#DCEAF5]">
             Drag to orbit, pinch/scroll to zoom, tap any star to fly in
           </span>
         </div>
@@ -368,7 +369,7 @@ export const VibeGalaxyView: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => resetCamRef.current?.()}
-          className={`px-3 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 ${theme.border} cursor-pointer`}
+          className="px-3 py-1.5 rounded-full border border-white/25 text-xs font-semibold flex items-center gap-1.5 text-[#FAF9F6] hover:bg-white/10 cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Reset Galaxy
@@ -377,8 +378,8 @@ export const VibeGalaxyView: React.FC<Props> = ({
 
       {/* Interactive Constellation Cluster Filter */}
       {onSelectClusterMood && (
-        <div className={`px-5 py-2.5 border-b flex items-center gap-2 overflow-x-auto ${theme.border}`}>
-          <span className={`text-[11px] font-mono-tech uppercase tracking-wider shrink-0 ${theme.textMuted}`}>
+        <div className="px-5 py-2.5 border-b border-white/15 flex items-center gap-2 overflow-x-auto">
+          <span className="text-[11px] font-mono-tech uppercase tracking-wider shrink-0 text-[#DCEAF5]">
             Constellations:
           </span>
           {(
@@ -398,8 +399,8 @@ export const VibeGalaxyView: React.FC<Props> = ({
               onClick={() => onSelectClusterMood(cluster.key)}
               className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap border cursor-pointer transition ${
                 activeMood === cluster.key
-                  ? 'bg-[#E05A47] text-white border-[#E05A47]'
-                  : `${theme.border} hover:border-[#E05A47]`
+                  ? 'bg-[#C97860] text-white border-[#C97860]'
+                  : 'border-white/25 text-[#FAF9F6] hover:bg-white/10'
               }`}
             >
               {cluster.label}

@@ -1,33 +1,90 @@
 @import "tailwindcss";
 
 :root {
-  --wt-bg: #faf5ed;
-  --wt-surface: rgba(255, 252, 247, 0.88);
+  --wt-bg: #f6f4f0;
+  --wt-warm-white: #faf9f6;
+  --wt-surface: rgba(250, 249, 246, 0.92);
   --wt-surface-elevated: #ffffff;
-  --wt-text: #161824;
-  --wt-text-muted: #4b433f;
-  --wt-border: rgba(22, 24, 36, 0.12);
-  --wt-accent: #e05a47;
-  --wt-accent-hover: #c94836;
-  --wt-accent-soft: rgba(224, 90, 71, 0.12);
-  --wt-accent-text: #b83b2b;
-  --wt-navy: #0b1020;
+  --wt-text: #1f2b3d;
+  --wt-text-muted: #465366;
+  --wt-border: rgba(38, 53, 74, 0.13);
+  --wt-accent: #c97860;
+  --wt-accent-hover: #b4644d;
+  --wt-accent-soft: #f8e1d5;
+  --wt-accent-text: #9d4e38;
+  --wt-navy: #26354a;
+  --wt-navy-deep: #1b2636;
+  --wt-terracotta: #c97860;
+
+  /* Multi-Colour Editorial Pastel Tokens */
+  --wt-lavender: #e9e2f8;
+  --wt-lavender-border: rgba(98, 70, 168, 0.18);
+  --wt-lavender-text: #453175;
+
+  --wt-sage: #dcebdd;
+  --wt-sage-border: rgba(49, 108, 69, 0.18);
+  --wt-sage-text: #224b31;
+
+  --wt-powder: #dceaf5;
+  --wt-powder-border: rgba(39, 97, 145, 0.18);
+  --wt-powder-text: #1d4466;
+
+  --wt-peach: #f8e1d5;
+  --wt-peach-border: rgba(173, 92, 62, 0.2);
+  --wt-peach-text: #6e3522;
+
+  --wt-butter: #f6edc9;
+  --wt-butter-border: rgba(145, 114, 30, 0.22);
+  --wt-butter-text: #59440c;
+
+  --wt-rose: #f2dde3;
+  --wt-rose-border: rgba(148, 65, 92, 0.18);
+  --wt-rose-text: #63283d;
+
   --wt-radius-card: 1.25rem;
   --wt-radius-panel: 1.5rem;
   --wt-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme="dark"] {
-  --wt-bg: #0b1020;
-  --wt-surface: rgba(17, 24, 44, 0.86);
-  --wt-surface-elevated: #131c34;
-  --wt-text: #faf5ed;
-  --wt-text-muted: #cbd5e1;
-  --wt-border: rgba(250, 245, 237, 0.14);
-  --wt-accent: #e05a47;
-  --wt-accent-hover: #ed6c5a;
-  --wt-accent-soft: rgba(224, 90, 71, 0.18);
-  --wt-accent-text: #ff8a7a;
+  --wt-bg: #121926;
+  --wt-warm-white: #192233;
+  --wt-surface: rgba(25, 34, 51, 0.9);
+  --wt-surface-elevated: #1f2a3e;
+  --wt-text: #faf9f6;
+  --wt-text-muted: #c6d0df;
+  --wt-border: rgba(250, 249, 246, 0.14);
+  --wt-accent: #d48269;
+  --wt-accent-hover: #e09179;
+  --wt-accent-soft: #382520;
+  --wt-accent-text: #f3a891;
+  --wt-navy: #0f1622;
+  --wt-navy-deep: #0b1019;
+  --wt-terracotta: #d48269;
+
+  --wt-lavender: #251f3a;
+  --wt-lavender-border: rgba(178, 155, 240, 0.22);
+  --wt-lavender-text: #dcd2fb;
+
+  --wt-sage: #1a2c22;
+  --wt-sage-border: rgba(128, 198, 150, 0.22);
+  --wt-sage-text: #ccebd5;
+
+  --wt-powder: #172738;
+  --wt-powder-border: rgba(125, 185, 232, 0.22);
+  --wt-powder-text: #cde6fa;
+
+  --wt-peach: #35231d;
+  --wt-peach-border: rgba(235, 165, 134, 0.24);
+  --wt-peach-text: #f7d8ca;
+
+  --wt-butter: #2f2a17;
+  --wt-butter-border: rgba(226, 200, 114, 0.24);
+  --wt-butter-text: #f6e9b8;
+
+  --wt-rose: #331f27;
+  --wt-rose-border: rgba(226, 155, 178, 0.22);
+  --wt-rose-text: #f5d3de;
 }
 
 @layer base {

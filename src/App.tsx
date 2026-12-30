@@ -1068,12 +1068,17 @@ export function App() {
                   </select>
                 </div>
 
-                {/* Primary Hero Actions */}
+                {/* Primary Hero Actions — Distinct Pastel Identities */}
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setEveningModalOpen(true)}
-                    className="px-3 py-2.5 rounded-2xl bg-[#E05A47] hover:bg-[#c94836] text-white font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition"
+                    style={{
+                      backgroundColor: 'var(--wt-lavender)',
+                      borderColor: 'var(--wt-lavender-border)',
+                      color: 'var(--wt-lavender-text)',
+                    }}
+                    className="px-3 py-2.5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition hover:-translate-y-0.5 hover:shadow-sm"
                   >
                     <Clock className="w-4 h-4" />
                     <span>Plan Evening</span>
@@ -1082,81 +1087,118 @@ export function App() {
                   <button
                     type="button"
                     onClick={handleSurpriseMe}
-                    className={`px-3 py-2.5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+                    style={{
+                      backgroundColor: 'var(--wt-peach)',
+                      borderColor: 'var(--wt-peach-border)',
+                      color: 'var(--wt-peach-text)',
+                    }}
+                    className="px-3 py-2.5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition hover:-translate-y-0.5 hover:shadow-sm"
                   >
-                    <Dices className="w-4 h-4 text-[#E05A47]" />
+                    <Dices className="w-4 h-4" />
                     <span>Surprise Me</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setVibePhotoOpen(true)}
-                    className={`px-3 py-2.5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+                    style={{
+                      backgroundColor: 'var(--wt-rose)',
+                      borderColor: 'var(--wt-rose-border)',
+                      color: 'var(--wt-rose-text)',
+                    }}
+                    className="px-3 py-2.5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition hover:-translate-y-0.5 hover:shadow-sm"
                   >
-                    <Camera className="w-4 h-4 text-[#E05A47]" />
+                    <Camera className="w-4 h-4" />
                     <span>Vibe Photo</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Secondary Discovery Tools Strip (Clean & Scannable) */}
+            {/* Secondary Discovery Tools Strip — Coordinated Multi-Colour Pills */}
             <div className={`pt-4 border-t flex flex-wrap items-center gap-2 ${theme.border}`}>
               <button
                 type="button"
                 onClick={() => setAdventureOpen(true)}
-                className="px-3.5 py-1.5 rounded-full bg-[#0B1020] text-[#FAF5ED] hover:opacity-90 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full bg-[#26354A] text-[#FAF9F6] hover:opacity-90 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
               >
-                <Compass className="w-3.5 h-3.5 text-[#E05A47]" />
+                <Compass className="w-3.5 h-3.5 text-[#F6EDC9]" />
                 Plan My Day / Adventure
               </button>
 
               <button
                 type="button"
                 onClick={() => setWhatIfOpen(true)}
-                className={`px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+                style={{
+                  backgroundColor: 'var(--wt-butter)',
+                  borderColor: 'var(--wt-butter-border)',
+                  color: 'var(--wt-butter-text)',
+                }}
+                className="px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:opacity-90"
               >
-                <FlaskConical className="w-3.5 h-3.5 text-amber-500" />
+                <FlaskConical className="w-3.5 h-3.5" />
                 What If? Simulator
               </button>
 
               <button
                 type="button"
                 onClick={handleStartQuickGroupVote}
-                className={`px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+                style={{
+                  backgroundColor: 'var(--wt-rose)',
+                  borderColor: 'var(--wt-rose-border)',
+                  color: 'var(--wt-rose-text)',
+                }}
+                className="px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:opacity-90"
               >
-                <Vote className="w-3.5 h-3.5 text-[#E05A47]" />
+                <Vote className="w-3.5 h-3.5" />
                 Group Trips & Vote
               </button>
 
               <button
                 type="button"
                 onClick={() => setHiddenGemsOnly((v) => !v)}
-                className={`px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition ${
+                style={
                   hiddenGemsOnly
-                    ? 'bg-[#0B1020] text-[#FAF5ED] border-[#0B1020]'
-                    : `${theme.border} ${theme.surfaceElevated} hover:border-[#C026D3]`
-                }`}
+                    ? { backgroundColor: '#224B31', borderColor: '#224B31', color: '#FAF9F6' }
+                    : {
+                        backgroundColor: 'var(--wt-sage)',
+                        borderColor: 'var(--wt-sage-border)',
+                        color: 'var(--wt-sage-text)',
+                      }
+                }
+                className="px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
               >
-                <Gem className="w-3.5 h-3.5 text-[#C026D3]" />
+                <Gem className="w-3.5 h-3.5" />
                 Hidden Gems
               </button>
 
               <button
                 type="button"
                 onClick={() => setLocalSubmitOpen(true)}
-                className={`px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:border-emerald-600 ${theme.border} ${theme.surfaceElevated}`}
+                style={{
+                  backgroundColor: 'var(--wt-powder)',
+                  borderColor: 'var(--wt-powder-border)',
+                  color: 'var(--wt-powder-text)',
+                }}
+                className="px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:opacity-90"
               >
-                <BadgeCheck className="w-3.5 h-3.5 text-emerald-600" />
+                <BadgeCheck className="w-3.5 h-3.5" />
                 Verify Local Spot
               </button>
             </div>
           </section>
 
-          {/* Ranking Shift Banner */}
-          <div className={`px-4 py-3 rounded-2xl border flex items-center gap-2.5 text-sm ${theme.border} ${theme.accentSoft}`}>
+          {/* Ranking Shift Banner — Powder Blue */}
+          <div
+            className="px-4 py-3 rounded-2xl border flex items-center gap-2.5 text-sm shadow-xs"
+            style={{
+              backgroundColor: 'var(--wt-powder)',
+              borderColor: 'var(--wt-powder-border)',
+              color: 'var(--wt-powder-text)',
+            }}
+          >
             <Navigation className="w-4 h-4 shrink-0" />
-            <span className="font-medium">{rankingShiftMessage}</span>
+            <span className="font-semibold">{rankingShiftMessage}</span>
           </div>
 
           {/* Focused Filter Bar: 3 Smart Defaults + 8-Chip Vibe Row + Refine */}
@@ -1438,13 +1480,16 @@ export function App() {
             </section>
           )}
 
-          <footer className={`rounded-[var(--wt-radius-panel)] border p-6 space-y-5 ${theme.surface} ${theme.border}`}>
+          <footer
+            className="rounded-[var(--wt-radius-panel)] border p-6 space-y-5 text-[#FAF9F6] shadow-md"
+            style={{ backgroundColor: '#26354A', borderColor: 'rgba(250,249,246,0.14)' }}
+          >
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div>
                 <div className="font-editorial text-2xl">
-                  WhereTo<span className="text-[#E05A47]">.</span>
+                  WhereTo<span className="text-[#F6EDC9]">.</span>
                 </div>
-                <p className={`text-sm ${theme.textMuted}`}>
+                <p className="text-sm text-[#DCEAF5]">
                   Send this {currentCity.name} view or start a live group decision poll.
                 </p>
               </div>
@@ -1453,12 +1498,12 @@ export function App() {
                   readOnly
                   value={shareableSiteUrl}
                   aria-label="Shareable site URL"
-                  className={`flex-1 md:w-64 px-3.5 py-2 rounded-full border text-xs font-mono-tech bg-transparent ${theme.border}`}
+                  className="flex-1 md:w-64 px-3.5 py-2 rounded-full border border-white/25 text-xs font-mono-tech bg-white/10 text-[#FAF9F6]"
                 />
                 <button
                   type="button"
                   onClick={handleCopySiteLink}
-                  className="px-4 py-2 rounded-full bg-[#E05A47] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-[#C97860] hover:bg-[#b4644d] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   {siteLinkCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {siteLinkCopied ? 'Copied' : 'Copy Link'}
@@ -1466,7 +1511,7 @@ export function App() {
               </div>
             </div>
 
-            <div className={`pt-4 border-t flex flex-wrap items-center justify-between gap-3 text-xs ${theme.border}`}>
+            <div className="pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1474,9 +1519,9 @@ export function App() {
                     setSupportTab('contact');
                     setSupportModalOpen(true);
                   }}
-                  className={`px-3.5 py-1.5 rounded-full border font-semibold inline-flex items-center gap-1.5 cursor-pointer ${theme.border}`}
+                  className="px-3.5 py-1.5 rounded-full border border-white/25 font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
                 >
-                  <Mail className="w-3.5 h-3.5 text-[#E05A47]" />
+                  <Mail className="w-3.5 h-3.5 text-[#F6EDC9]" />
                   Contact Us
                 </button>
                 <button
@@ -1485,9 +1530,9 @@ export function App() {
                     setSupportTab('feedback');
                     setSupportModalOpen(true);
                   }}
-                  className={`px-3.5 py-1.5 rounded-full border font-semibold inline-flex items-center gap-1.5 cursor-pointer ${theme.border}`}
+                  className="px-3.5 py-1.5 rounded-full border border-white/25 font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
                 >
-                  <MessageSquareHeart className="w-3.5 h-3.5 text-[#E05A47]" />
+                  <MessageSquareHeart className="w-3.5 h-3.5 text-[#F2DDE3]" />
                   Feedback
                 </button>
                 <button
@@ -1496,9 +1541,9 @@ export function App() {
                     setSupportTab('faq');
                     setSupportModalOpen(true);
                   }}
-                  className={`px-3.5 py-1.5 rounded-full border font-semibold inline-flex items-center gap-1.5 cursor-pointer ${theme.border}`}
+                  className="px-3.5 py-1.5 rounded-full border border-white/25 font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
                 >
-                  <HelpCircle className="w-3.5 h-3.5 text-[#E05A47]" />
+                  <HelpCircle className="w-3.5 h-3.5 text-[#DCEBDD]" />
                   FAQ & Pledge
                 </button>
               </div>

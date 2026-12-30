@@ -25,6 +25,21 @@ function getSlotIcon(slot: VibeEnginePick['slot']) {
   }
 }
 
+function getSlotPalette(slot: VibeEnginePick['slot']) {
+  switch (slot) {
+    case 'peaceful':
+      return { bg: 'var(--wt-sage)', border: 'var(--wt-sage-border)', text: 'var(--wt-sage-text)' };
+    case 'romantic':
+      return { bg: 'var(--wt-rose)', border: 'var(--wt-rose-border)', text: 'var(--wt-rose-text)' };
+    case 'food':
+      return { bg: 'var(--wt-peach)', border: 'var(--wt-peach-border)', text: 'var(--wt-peach-text)' };
+    case 'photography':
+      return { bg: 'var(--wt-powder)', border: 'var(--wt-powder-border)', text: 'var(--wt-powder-text)' };
+    default:
+      return { bg: 'var(--wt-butter)', border: 'var(--wt-butter-border)', text: 'var(--wt-butter-text)' };
+  }
+}
+
 export const VibeEngineStrip: React.FC<Props> = ({
   engine,
   loading,
@@ -49,51 +64,71 @@ export const VibeEngineStrip: React.FC<Props> = ({
   return (
     <section
       aria-label="Real-Time Vibe Engine"
-      className={`rounded-[var(--wt-radius-panel)] border p-5 sm:p-6 space-y-4 ${theme.surface} ${theme.border}`}
+      className="rounded-[var(--wt-radius-panel)] border p-5 sm:p-6 space-y-4 shadow-sm"
+      style={{
+        backgroundColor: 'var(--wt-lavender)',
+        borderColor: 'var(--wt-lavender-border)',
+      }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-xs font-mono-tech uppercase tracking-wider text-[var(--wt-accent-text)] flex items-center gap-1.5 font-bold">
+          <div
+            className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-bold"
+            style={{ color: 'var(--wt-lavender-text)' }}
+          >
             <Sparkles className="w-3.5 h-3.5" />
             Real-Time Vibe Engine · Transparent Scoring
           </div>
-          <h2 className="font-editorial text-2xl sm:text-3xl mt-0.5">{engine.headline}</h2>
+          <h2 className="font-editorial text-2xl sm:text-3xl mt-0.5 text-[var(--wt-text)]">{engine.headline}</h2>
         </div>
-        <div className={`text-xs ${theme.textMuted}`}>{engine.contextSummary}</div>
+        <div className="text-xs opacity-80 text-[var(--wt-text)]">{engine.contextSummary}</div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        {engine.picks.map((pick) => (
-          <button
-            key={`${pick.slot}-${pick.place.id}`}
-            type="button"
-            onClick={() => onSelectPlace(pick.place)}
-            className={`text-left p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 cursor-pointer transition hover:-translate-y-0.5 hover:border-[#E05A47] ${theme.surfaceElevated} ${theme.border}`}
-          >
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[var(--wt-accent-text)]">
-                  {getSlotIcon(pick.slot)}
-                  {pick.title.replace('Best ', '')}
-                </span>
-                <span className="text-[11px] font-mono-tech font-bold px-1.5 py-0.5 rounded bg-[#E05A47]/12 text-[var(--wt-accent-text)]">
-                  {pick.place.intelligenceScore}%
-                </span>
+        {engine.picks.map((pick) => {
+          const pal = getSlotPalette(pick.slot);
+          return (
+            <button
+              key={`${pick.slot}-${pick.place.id}`}
+              type="button"
+              onClick={() => onSelectPlace(pick.place)}
+              style={{
+                backgroundColor: pal.bg,
+                borderColor: pal.border,
+              }}
+              className="text-left p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 cursor-pointer transition hover:-translate-y-0.5 hover:shadow-md"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider"
+                    style={{ color: pal.text }}
+                  >
+                    {getSlotIcon(pick.slot)}
+                    {pick.title.replace('Best ', '')}
+                  </span>
+                  <span className="text-[11px] font-mono-tech font-bold px-1.5 py-0.5 rounded bg-[#26354A] text-[#FAF9F6]">
+                    {pick.place.intelligenceScore}%
+                  </span>
+                </div>
+                <div className="font-bold text-sm line-clamp-1 text-[var(--wt-text)]">{pick.place.name}</div>
+                <p className="text-xs leading-relaxed line-clamp-3 text-[var(--wt-text-muted)]">
+                  {pick.whySelected}
+                </p>
               </div>
-              <div className="font-bold text-sm line-clamp-1">{pick.place.name}</div>
-              <p className={`text-xs leading-relaxed line-clamp-3 ${theme.textMuted}`}>
-                {pick.whySelected}
-              </p>
-            </div>
-            <div className={`pt-2 border-t flex items-center justify-between text-[11px] font-mono-tech ${theme.border} ${theme.textMuted}`}>
-              <span>
-                {pick.place.currencySymbol}
-                {pick.place.avgCostPerPerson}
-              </span>
-              <span>{pick.place.distanceKm} km</span>
-            </div>
-          </button>
-        ))}
+              <div
+                className="pt-2 border-t flex items-center justify-between text-[11px] font-mono-tech text-[var(--wt-text-muted)]"
+                style={{ borderColor: pal.border }}
+              >
+                <span>
+                  {pick.place.currencySymbol}
+                  {pick.place.avgCostPerPerson}
+                </span>
+                <span>{pick.place.distanceKm} km</span>
+              </div>
+            </button>
+          );
+        })}
       </div>
     </section>
   );

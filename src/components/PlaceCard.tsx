@@ -48,6 +48,43 @@ export function getCategoryIcon(category: PlaceCategory, className = 'w-8 h-8') 
   }
 }
 
+function getCategoryAccent(category: PlaceCategory) {
+  switch (category) {
+    case 'cafe':
+    case 'bookstore':
+      return {
+        bg: 'var(--wt-peach)',
+        border: 'var(--wt-peach-border)',
+        text: 'var(--wt-peach-text)',
+      };
+    case 'hidden-spot':
+      return {
+        bg: 'var(--wt-sage)',
+        border: 'var(--wt-sage-border)',
+        text: 'var(--wt-sage-text)',
+      };
+    case 'gallery':
+    case 'nightlife':
+      return {
+        bg: 'var(--wt-lavender)',
+        border: 'var(--wt-lavender-border)',
+        text: 'var(--wt-lavender-text)',
+      };
+    case 'viewpoint':
+      return {
+        bg: 'var(--wt-powder)',
+        border: 'var(--wt-powder-border)',
+        text: 'var(--wt-powder-text)',
+      };
+    default:
+      return {
+        bg: 'var(--wt-rose)',
+        border: 'var(--wt-rose-border)',
+        text: 'var(--wt-rose-text)',
+      };
+  }
+}
+
 export const PlaceCard: React.FC<Props> = ({
   place,
   theme,
@@ -56,6 +93,7 @@ export const PlaceCard: React.FC<Props> = ({
   onToggleSave,
   onOpenDetail,
 }) => {
+  const catTone = getCategoryAccent(place.category);
   const src = place.imageUrl || place.photoUrl || '';
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -82,10 +120,14 @@ export const PlaceCard: React.FC<Props> = ({
           onOpenDetail(place);
         }
       }}
-      className={`group relative cursor-pointer border overflow-hidden flex flex-col justify-between transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${theme.surfaceElevated} ${theme.border} ${theme.cardRadius} ${
+      style={{
+        backgroundColor: 'var(--wt-warm-white)',
+        borderColor: isHighlighted ? 'var(--wt-terracotta)' : catTone.border,
+      }}
+      className={`group relative cursor-pointer border overflow-hidden flex flex-col justify-between transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${theme.cardRadius} ${
         isHighlighted
-          ? 'ring-2 ring-[#E05A47] shadow-[0_18px_40px_rgba(224,90,71,0.22)] -translate-y-1'
-          : 'hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(11,16,32,0.11)]'
+          ? 'ring-2 ring-[#C97860] shadow-[0_18px_40px_rgba(38,53,74,0.18)] -translate-y-1'
+          : 'hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(38,53,74,0.12)]'
       }`}
     >
       <div>
@@ -151,11 +193,14 @@ export const PlaceCard: React.FC<Props> = ({
           </div>
 
           {/* Bottom image overlay: Category + Match % */}
-          <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-white text-[11px] font-mono-tech">
-            <span className="px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm uppercase tracking-wide">
+          <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-[11px] font-mono-tech">
+            <span
+              className="px-2.5 py-0.5 rounded-full uppercase tracking-wide font-bold shadow-sm"
+              style={{ backgroundColor: catTone.bg, color: catTone.text }}
+            >
               {place.category.replace('-', ' ')}
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-[#E05A47] font-bold">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#26354A] text-[#FAF9F6] font-bold">
               {place.intelligenceScore}% match
             </span>
           </div>
@@ -199,14 +244,20 @@ export const PlaceCard: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Consistent Card Footer */}
-      <div className={`mx-4 sm:mx-5 mb-4 pt-3 border-t flex items-center justify-between gap-2 text-sm ${theme.border}`}>
+      {/* Consistent Card Footer with Subtle Category Tint */}
+      <div
+        className="px-4 sm:px-5 py-3 border-t flex items-center justify-between gap-2 text-sm"
+        style={{ backgroundColor: catTone.bg, borderColor: catTone.border }}
+      >
         <span className="font-bold text-[var(--wt-text)] shrink-0">
           ~{place.currencySymbol}
           {place.avgCostPerPerson}
-          <span className={`font-normal text-xs ${theme.textMuted}`}> / person</span>
+          <span className="font-normal text-xs opacity-75"> / person</span>
         </span>
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--wt-accent-text)] group-hover:translate-x-0.5 transition-transform">
+        <span
+          className="inline-flex items-center gap-1 text-xs font-bold group-hover:translate-x-0.5 transition-transform"
+          style={{ color: catTone.text }}
+        >
           View Details
           <ArrowRight className="w-3.5 h-3.5" />
         </span>
