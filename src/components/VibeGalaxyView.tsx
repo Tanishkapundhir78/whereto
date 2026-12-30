@@ -9,6 +9,7 @@ interface Props {
   activeMood: MoodTag | 'any';
   theme: CityThemeConfig;
   onSelectPlace: (place: ScoredPlace) => void;
+  onSelectClusterMood?: (mood: MoodTag | 'any') => void;
 }
 
 const CATEGORY_COLORS: Record<PlaceCategory, string> = {
@@ -39,6 +40,7 @@ export const VibeGalaxyView: React.FC<Props> = ({
   activeMood,
   theme,
   onSelectPlace,
+  onSelectClusterMood,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const resetCamRef = useRef<(() => void) | null>(null);
@@ -372,6 +374,39 @@ export const VibeGalaxyView: React.FC<Props> = ({
           Reset Galaxy
         </button>
       </div>
+
+      {/* Interactive Constellation Cluster Filter */}
+      {onSelectClusterMood && (
+        <div className={`px-5 py-2.5 border-b flex items-center gap-2 overflow-x-auto ${theme.border}`}>
+          <span className={`text-[11px] font-mono-tech uppercase tracking-wider shrink-0 ${theme.textMuted}`}>
+            Constellations:
+          </span>
+          {(
+            [
+              { key: 'any', label: 'All Stars' },
+              { key: 'cozy', label: 'Peaceful' },
+              { key: 'thrill', label: 'Adventurous' },
+              { key: 'romantic', label: 'Romantic' },
+              { key: 'chill-social', label: 'Social' },
+              { key: 'artsy', label: 'Food & Art' },
+              { key: 'main-character', label: 'Photography' },
+            ] as Array<{ key: MoodTag | 'any'; label: string }>
+          ).map((cluster) => (
+            <button
+              key={cluster.key}
+              type="button"
+              onClick={() => onSelectClusterMood(cluster.key)}
+              className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap border cursor-pointer transition ${
+                activeMood === cluster.key
+                  ? 'bg-[#E05A47] text-white border-[#E05A47]'
+                  : `${theme.border} hover:border-[#E05A47]`
+              }`}
+            >
+              {cluster.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* 3D Galaxy Canvas */}
       <div

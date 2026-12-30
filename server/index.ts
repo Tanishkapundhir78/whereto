@@ -4,12 +4,15 @@ import path from 'path';
 import fs from 'fs';
 import {
   BudgetTier,
+  ContactMessage,
+  EnvironmentPref,
+  FeedbackEntry,
+  GroupParticipantPref,
   GroupType,
   GroupVoteOption,
   GroupVotePoll,
   MoodTag,
   OutingPlan,
-  Place,
   PlaceCategory,
   SharedOuting,
   TimeOfDay,
@@ -33,16 +36,55 @@ import {
   startAutoDiscoveryScheduler,
 } from './autoDiscovery';
 import { GEO_DIRECTORY } from './geoDirectory';
+import { getAuthenticatedUser, registerAuthRoutes } from './routes/authRoutes';
+import { registerExperienceRoutes } from './routes/experienceRoutes';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
 
+// Security headers & JSON payload limit
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
+
+// Lightweight in-memory rate limiter
+function createRateLimiter(maxRequests: number, windowMs: number): express.RequestHandler {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (req, res, next) => {
+    const key = `${req.ip || 'unknown'}::${req.path}`;
+    const now = Date.now();
+    const record = hits.get(key);
+    if (!record || record.resetAt <= now) {
+      hits.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    if (record.count >= maxRequests) {
+      res.status(429).json({
+        error: 'Too many requests in a short window. Please pause briefly and try again.',
+      });
+      return;
+    }
+    record.count += 1;
+    next();
+  };
+}
+
+const authLimiter = createRateLimiter(25, 10 * 60 * 1000);
+const actionLimiter = createRateLimiter(45, 5 * 60 * 1000);
+
+// Register modular auth + WhereTo 2.0 intelligence/community routes
+registerAuthRoutes(app, authLimiter);
+registerExperienceRoutes(app, actionLimiter);
 
 // GET /api/health - Render / cloud health check
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'whereto', timestamp: new Date().toISOString() });
+  res.json({ ok: true, service: 'whereto', version: '2.0', timestamp: new Date().toISOString() });
 });
 
 // GET /api/geo/directory - hierarchical States, Districts & Cities directory
@@ -64,14 +106,20 @@ app.get('/api/cities', (_req, res) => {
   res.json({ cities });
 });
 
-// GET /api/weather?lat=...&lng=...&citySlug=...
+// GET /api/weather?lat=...&lng=...&citySlug=...&refresh=true
 app.get('/api/weather', async (req, res) => {
   const store = getStore();
   const citySlug = String(req.query.citySlug || 'jaipur');
   const city = store.cities.find((c) => c.slug === citySlug);
   const lat = req.query.lat ? Number(req.query.lat) : city?.lat ?? 26.9124;
   const lng = req.query.lng ? Number(req.query.lng) : city?.lng ?? 75.7873;
-  const weather = await fetchLiveWeather(lat, lng);
+  const forceRefresh = req.query.refresh === 'true';
+
+  const weather = await fetchLiveWeather(lat, lng, forceRefresh);
+  if (!weather.available) {
+    res.status(503).json({ weather });
+    return;
+  }
   res.json({ weather });
 });
 
@@ -80,8 +128,8 @@ app.get('/api/places', async (req, res) => {
   const store = getStore();
   const citySlug = String(req.query.city || 'jaipur');
   const cityMeta = store.cities.find((c) => c.slug === citySlug);
+  const authUser = getAuthenticatedUser(req);
 
-  // If this city has no hand-curated spots yet, fetch real named places live from OpenStreetMap Overpass!
   if (cityMeta && !store.places.some((p) => p.citySlug === citySlug)) {
     try {
       const liveOsmPlaces = await fetchOverpassPlacesForCity(cityMeta);
@@ -100,8 +148,11 @@ app.get('/api/places', async (req, res) => {
     weather: (req.query.weather as WeatherCondition) || undefined,
     timeOfDay: (req.query.time as TimeOfDay) || undefined,
     budgetTier: (req.query.budget as BudgetTier | 'any') || 'any',
+    budgetMaxAmount: req.query.budgetMax ? Number(req.query.budgetMax) : undefined,
     category: (req.query.category as PlaceCategory | 'any') || 'any',
     neighborhood: (req.query.neighborhood as string) || 'any',
+    environmentPref: (req.query.environment as EnvironmentPref) || undefined,
+    maxDistanceKm: req.query.maxDistance ? Number(req.query.maxDistance) : undefined,
     hiddenGemsOnly: req.query.hiddenGems === 'true',
     strictContext: req.query.strictContext !== 'false',
     minRating,
@@ -109,6 +160,7 @@ app.get('/api/places', async (req, res) => {
     userLng: req.query.lng ? Number(req.query.lng) : undefined,
     userLocationLabel: req.query.originLabel ? String(req.query.originLabel) : undefined,
     search: req.query.q ? String(req.query.q) : undefined,
+    userPreferences: authUser?.preferences,
   });
 
   res.json({
@@ -119,11 +171,12 @@ app.get('/api/places', async (req, res) => {
   });
 });
 
-// GET /api/surprise - "Surprise Me" unexpected >= 3.0 discovery
+// GET /api/surprise - "Surprise Me" unexpected >= 3.0 discovery with anti-repeat exclusion history
 app.get('/api/surprise', (req, res) => {
   const store = getStore();
   const citySlug = String(req.query.city || 'jaipur');
   const cityMeta = store.cities.find((c) => c.slug === citySlug);
+  const authUser = getAuthenticatedUser(req);
 
   const scored = scoreAndFilterPlaces(store.places, cityMeta, {
     citySlug,
@@ -133,11 +186,18 @@ app.get('/api/surprise', (req, res) => {
     userLat: req.query.lat ? Number(req.query.lat) : undefined,
     userLng: req.query.lng ? Number(req.query.lng) : undefined,
     userLocationLabel: req.query.originLabel ? String(req.query.originLabel) : undefined,
+    userPreferences: authUser?.preferences,
     minRating: 3.0,
     strictContext: false,
   });
 
-  const pick = pickSurprisePlace(scored, req.query.excludeId ? String(req.query.excludeId) : undefined);
+  const rawExcludes = req.query.excludeIds
+    ? String(req.query.excludeIds).split(',').filter(Boolean)
+    : req.query.excludeId
+      ? [String(req.query.excludeId)]
+      : [];
+
+  const pick = pickSurprisePlace(scored, rawExcludes);
   res.json({ place: pick });
 });
 
@@ -206,7 +266,7 @@ app.get('/api/outings/share/:id', (req, res) => {
   res.json({ sharedOuting: shared });
 });
 
-// POST /api/outings/share/:id/react - Friends/family react or leave a quick note on a shared outing
+// POST /api/outings/share/:id/react - Friends/family react or leave a quick note
 app.post('/api/outings/share/:id/react', (req, res) => {
   const store = getStore();
   const shared = store.sharedOutings[req.params.id];
@@ -237,7 +297,7 @@ app.post('/api/outings/share/:id/react', (req, res) => {
   res.json({ sharedOuting: shared });
 });
 
-// POST /api/outings/evening - Phase 3B: One-tap timed "Plan My Evening" route
+// POST /api/outings/evening - One-tap timed "Plan My Evening" route
 app.post('/api/outings/evening', (req, res) => {
   const store = getStore();
   const { citySlug, peopleCount, weather, budgetTier } = req.body as {
@@ -272,15 +332,36 @@ function computePollWinner(options: GroupVoteOption[]): string | null {
   return best.id;
 }
 
-// POST /api/votes - Phase 3C: Create a 3-option Group Vote Link (no sign-in needed for voters)
+function summarizeGroupCompatibility(poll: GroupVotePoll): string {
+  const participants = poll.participants || [];
+  const winner = poll.options.find((o) => o.id === poll.winnerOptionId) || poll.options[0];
+  if (!winner) return 'Waiting for group votes.';
+  if (participants.length === 0) {
+    return `Top choice: ${winner.place.name} (~${winner.place.currencySymbol}${winner.place.avgCostPerPerson}/person).`;
+  }
+  const avgBudget = Math.round(
+    participants.reduce((s, p) => s + p.budgetMax, 0) / participants.length
+  );
+  const withinBudget = winner.place.avgCostPerPerson <= avgBudget;
+  return `${participants.length} group member${participants.length > 1 ? 's' : ''} aligned · Avg cap ${winner.place.currencySymbol}${avgBudget} · ${
+    withinBudget
+      ? `${winner.place.name} fits everyone's budget!`
+      : `${winner.place.name} leads votes (slightly above group average cap).`
+  }`;
+}
+
+// POST /api/votes - Upgraded Group Trip Decision Maker (participants, budgets, dates, expiration)
 app.post('/api/votes', (req, res) => {
   const store = getStore();
-  const { citySlug, title, createdBy, placeIds, weather } = req.body as {
+  const authUser = getAuthenticatedUser(req);
+  const { citySlug, title, createdBy, placeIds, weather, expiresHours, preferredDates } = req.body as {
     citySlug?: string;
     title?: string;
     createdBy?: string;
     placeIds?: string[];
     weather?: WeatherCondition;
+    expiresHours?: number;
+    preferredDates?: string[];
   };
   const cityMeta =
     store.cities.find((c) => c.slug === (citySlug || 'jaipur')) || store.cities[0];
@@ -315,19 +396,23 @@ app.post('/api/votes', (req, res) => {
   }));
 
   const pollId = `vote-${Math.random().toString(36).slice(2, 8)}`;
+  const expHrs = Math.max(6, Math.min(168, Number(expiresHours || 72)));
   const poll: GroupVotePoll = {
     id: pollId,
-    title: (title || `${cityMeta.name} Tonight â€” Vote Our Spot`).slice(0, 80),
+    title: (title || `${cityMeta.name} Group Outing — Vote Our Spot`).slice(0, 80),
     city: cityMeta.name,
     citySlug: cityMeta.slug,
-    createdBy: (createdBy || 'Host').trim().slice(0, 24),
+    createdBy: (authUser?.name || createdBy || 'Host').trim().slice(0, 32),
+    expiresAt: new Date(Date.now() + expHrs * 3600 * 1000).toISOString(),
+    preferredDates: Array.isArray(preferredDates) ? preferredDates.slice(0, 5) : [],
+    participants: [],
     options,
     votes: [],
     winnerOptionId: computePollWinner(options),
     createdAt: new Date().toISOString(),
   };
+  poll.groupCompatibilitySummary = summarizeGroupCompatibility(poll);
 
-  store.groupVotes = store.groupVotes || {};
   store.groupVotes[pollId] = poll;
   saveStore(store);
 
@@ -342,10 +427,47 @@ app.get('/api/votes/:id', (req, res) => {
     res.status(404).json({ error: 'Group vote link not found.' });
     return;
   }
+  if (poll.expiresAt && new Date(poll.expiresAt).getTime() <= Date.now()) {
+    res.status(410).json({ error: 'This group voting link has expired.', poll });
+    return;
+  }
   res.json({ poll });
 });
 
-// POST /api/votes/:id/cast - Cast Yes / Maybe / No votes anonymously (no sign-in)
+// POST /api/votes/:id/participant - Submit individual participant budget, dates, and moods
+app.post('/api/votes/:id/participant', (req, res) => {
+  const store = getStore();
+  const poll = store.groupVotes?.[req.params.id];
+  if (!poll) {
+    res.status(404).json({ error: 'Group vote link not found.' });
+    return;
+  }
+  if (poll.expiresAt && new Date(poll.expiresAt).getTime() <= Date.now()) {
+    res.status(410).json({ error: 'This group voting link has expired.' });
+    return;
+  }
+
+  const { name, budgetMax, preferredDate, moods } = req.body as Partial<GroupParticipantPref>;
+  if (!name?.trim()) {
+    res.status(400).json({ error: 'Participant name is required.' });
+    return;
+  }
+
+  poll.participants = poll.participants || [];
+  poll.participants.push({
+    name: name.trim().slice(0, 28),
+    budgetMax: Math.max(100, Number(budgetMax || 700)),
+    preferredDate: (preferredDate || new Date().toISOString().slice(0, 10)).slice(0, 24),
+    moods: Array.isArray(moods) ? moods.slice(0, 3) : ['chill-social'],
+    joinedAt: new Date().toISOString(),
+  });
+  poll.groupCompatibilitySummary = summarizeGroupCompatibility(poll);
+  saveStore(store);
+
+  res.json({ poll });
+});
+
+// POST /api/votes/:id/cast - Cast Yes / Maybe / No votes (no sign-in required)
 app.post('/api/votes/:id/cast', (req, res) => {
   const store = getStore();
   const poll = store.groupVotes?.[req.params.id];
@@ -353,10 +475,16 @@ app.post('/api/votes/:id/cast', (req, res) => {
     res.status(404).json({ error: 'Group vote link not found.' });
     return;
   }
+  if (poll.expiresAt && new Date(poll.expiresAt).getTime() <= Date.now()) {
+    res.status(410).json({ error: 'This group voting link has expired.' });
+    return;
+  }
 
-  const { voterName, choices } = req.body as {
+  const { voterName, choices, budgetMax, preferredDate } = req.body as {
     voterName?: string;
     choices?: Record<string, VoteChoice>;
+    budgetMax?: number;
+    preferredDate?: string;
   };
 
   if (!choices || typeof choices !== 'object') {
@@ -371,19 +499,33 @@ app.post('/api/votes/:id/cast', (req, res) => {
     else if (ch === 'no') opt.no += 1;
   }
 
+  const cleanName = (voterName || 'Friend').trim().slice(0, 24) || 'Friend';
   poll.votes.push({
     id: `vr-${Date.now()}`,
-    voterName: (voterName || 'Friend').trim().slice(0, 24) || 'Friend',
+    voterName: cleanName,
+    budgetMax,
+    preferredDate,
     choices,
     createdAt: new Date().toISOString(),
   });
+  if (typeof budgetMax === 'number' && budgetMax > 0) {
+    poll.participants = poll.participants || [];
+    poll.participants.push({
+      name: cleanName,
+      budgetMax,
+      preferredDate: preferredDate || new Date().toISOString().slice(0, 10),
+      moods: [],
+      joinedAt: new Date().toISOString(),
+    });
+  }
   poll.winnerOptionId = computePollWinner(poll.options);
+  poll.groupCompatibilitySummary = summarizeGroupCompatibility(poll);
   saveStore(store);
 
   res.json({ poll });
 });
 
-// POST /api/places/vibe-photo - Phase 3E: Match uploaded photo visual mood/palette to city spots
+// POST /api/places/vibe-photo - Honest visual palette & mood matcher (never claims fake landmark ID)
 app.post('/api/places/vibe-photo', (req, res) => {
   const store = getStore();
   const { citySlug, brightness, warmth, saturation, inferredMoods, caption } = req.body as {
@@ -408,15 +550,15 @@ app.post('/api/places/vibe-photo', (req, res) => {
   const ranked = allInCity
     .map((place) => {
       const overlap = place.moods.filter((m) => moodsToMatch.includes(m)).length;
-      let boost = overlap * 22;
-      if ((brightness ?? 0.5) < 0.35 && place.bestTimes.includes('late-night')) boost += 14;
-      if ((warmth ?? 0.5) > 0.55 && place.bestTimes.includes('golden-hour')) boost += 14;
-      if ((saturation ?? 0.4) > 0.45 && place.category === 'gallery') boost += 10;
-      if (caption && place.tagline.toLowerCase().includes(caption.toLowerCase())) boost += 15;
+      let boost = overlap * 18;
+      if ((brightness ?? 0.5) < 0.35 && place.bestTimes.includes('late-night')) boost += 12;
+      if ((warmth ?? 0.5) > 0.55 && place.bestTimes.includes('golden-hour')) boost += 12;
+      if ((saturation ?? 0.4) > 0.45 && place.category === 'gallery') boost += 9;
+      if (caption && place.tagline.toLowerCase().includes(caption.toLowerCase())) boost += 14;
       return {
         ...place,
-        intelligenceScore: Math.min(98, Math.max(45, Math.round(place.intelligenceScore * 0.65 + boost))),
-        summaryReason: `Photo vibe match Â· ${moodsToMatch.slice(0, 2).join(' + ')}`,
+        intelligenceScore: Math.min(97, Math.max(42, Math.round(place.intelligenceScore * 0.65 + boost))),
+        summaryReason: `Visual palette & mood match (${moodsToMatch.slice(0, 2).join(' + ')})`,
       };
     })
     .sort((a, b) => b.intelligenceScore - a.intelligenceScore)
@@ -424,19 +566,21 @@ app.post('/api/places/vibe-photo', (req, res) => {
 
   res.json({
     detectedMoods: moodsToMatch,
+    analysisDisclosure:
+      'Matched by lighting, warmth, and color saturation palette against verified spots — visual tone analysis only, not GPS/landmark recognition.',
     places: ranked,
   });
 });
 
-// POST /api/places/local-submit - Phase 3F: Local-Verified spot submission with photo + short note
-app.post('/api/places/local-submit', (req, res) => {
+// Backward-compatible Local Submit route -> enters Local Lens moderation queue (never auto-publishes fake 4.7 rating!)
+app.post('/api/places/local-submit', actionLimiter, (req, res) => {
   const store = getStore();
+  const authUser = getAuthenticatedUser(req);
   const {
     citySlug,
     name,
     neighborhood,
     category,
-    rating,
     avgCostPerPerson,
     bestOrder,
     tagline,
@@ -448,7 +592,6 @@ app.post('/api/places/local-submit', (req, res) => {
     name?: string;
     neighborhood?: string;
     category?: PlaceCategory;
-    rating?: number;
     avgCostPerPerson?: number;
     bestOrder?: string;
     tagline?: string;
@@ -462,66 +605,111 @@ app.post('/api/places/local-submit', (req, res) => {
     return;
   }
 
-  const parsedRating = Math.max(3.0, Math.min(5.0, Number(rating || 4.6)));
   const cityMeta =
     store.cities.find((c) => c.slug === (citySlug || 'jaipur')) || store.cities[0];
-
-  const nowIso = new Date().toISOString();
   const cleanPhoto =
     photoUrl && (photoUrl.startsWith('http') || photoUrl.startsWith('data:image/'))
       ? photoUrl
       : undefined;
 
-  const newPlace: Place = {
-    id: `localver-${Date.now().toString(36)}`,
-    name: name.trim().slice(0, 72),
-    city: cityMeta.name,
+  const submission = {
+    id: `sub-${Date.now().toString(36)}`,
     citySlug: cityMeta.slug,
+    cityName: cityMeta.name,
+    name: name.trim().slice(0, 72),
     neighborhood: (neighborhood || cityMeta.neighborhoods[0] || 'Central').trim().slice(0, 48),
     category: category || 'cafe',
-    rating: parsedRating,
-    reviewCount: 42,
-    hiddenGemScore: 92,
-    isHiddenGem: true,
-    moods: ['cozy', 'main-character', 'chill-social'],
-    bestWeather: ['sunny', 'breezy', 'cloudy', 'golden', 'rainy'],
-    bestTimes: ['morning', 'afternoon', 'golden-hour', 'night'],
-    budgetTier:
-      (avgCostPerPerson || 400) <= 400
-        ? 'pocket'
-        : (avgCostPerPerson || 400) <= 950
-          ? 'mid'
-          : 'splurge',
-    avgCostPerPerson: Math.max(50, Number(avgCostPerPerson || 420)),
-    currency: cityMeta.currency,
-    currencySymbol: cityMeta.currencySymbol,
-    lat: cityMeta.lat + (Math.random() - 0.5) * 0.018,
-    lng: cityMeta.lng + (Math.random() - 0.5) * 0.018,
-    tagline: (tagline || note).trim().slice(0, 140),
-    description: `${note.trim()} â€” Verified by local ${verifiedBy?.trim() || 'community member'}.`,
-    vibeCheck: note.trim().slice(0, 90),
+    avgCostPerPerson: Math.max(50, Number(avgCostPerPerson || 400)),
     bestOrder: (bestOrder || 'House Special').trim().slice(0, 72),
-    tags: ['local-verified', cityMeta.slug, category || 'cafe'],
-    imageUrl: cleanPhoto,
+    description: `${(tagline || note).trim()}`.slice(0, 350),
     photoUrl: cleanPhoto,
-    accentGradient: 'from-emerald-400 via-amber-300 to-rose-400',
-    source: 'local-verified',
-    discoveredAt: nowIso,
-    localVerified: {
-      verifiedBy: (verifiedBy || 'Local Explorer').trim().slice(0, 36),
-      note: note.trim().slice(0, 180),
-      photoUrl: cleanPhoto,
-      submittedAt: nowIso,
-    },
+    submittedBy: (authUser?.name || verifiedBy || 'Local Explorer').trim().slice(0, 36),
+    status: 'pending' as const,
+    reports: [],
+    createdAt: new Date().toISOString(),
   };
 
-  store.places.unshift(newPlace);
+  store.localSubmissions.unshift(submission);
   saveStore(store);
 
-  res.json({ place: newPlace });
+  res.json({
+    submission,
+    message: 'Submitted to Local Lens moderation queue. Unverified places are reviewed before appearing as Local-Verified.',
+  });
 });
 
-// GET /api/discovery/status - Automated place discovery pipeline status & logs
+// ================= CONTACT US & FEEDBACK HUB =================
+app.post('/api/support/contact', actionLimiter, (req, res) => {
+  const store = getStore();
+  const { name, email, topic, message } = req.body as {
+    name?: string;
+    email?: string;
+    topic?: ContactMessage['topic'];
+    message?: string;
+  };
+  if (!name?.trim() || !email?.includes('@') || !message?.trim()) {
+    res.status(400).json({ error: 'Name, valid email, and message are required.' });
+    return;
+  }
+
+  const entry: ContactMessage = {
+    id: `WT-${Date.now().toString(36).toUpperCase()}`,
+    name: name.trim().slice(0, 60),
+    email: email.trim().toLowerCase().slice(0, 90),
+    topic: topic || 'general',
+    message: message.trim().slice(0, 800),
+    createdAt: new Date().toISOString(),
+  };
+
+  store.contactMessages.unshift(entry);
+  saveStore(store);
+
+  res.json({ ticket: entry });
+});
+
+app.get('/api/support/feedback', (_req, res) => {
+  const store = getStore();
+  const items = store.feedbackEntries || [];
+  const avgRating =
+    items.length > 0
+      ? Math.round((items.reduce((s, f) => s + f.rating, 0) / items.length) * 10) / 10
+      : null;
+  res.json({
+    count: items.length,
+    avgRating,
+    recent: items.slice(0, 8),
+  });
+});
+
+app.post('/api/support/feedback', actionLimiter, (req, res) => {
+  const store = getStore();
+  const { name, rating, category, message } = req.body as {
+    name?: string;
+    rating?: number;
+    category?: FeedbackEntry['category'];
+    message?: string;
+  };
+  if (!message?.trim()) {
+    res.status(400).json({ error: 'Feedback message is required.' });
+    return;
+  }
+
+  const entry: FeedbackEntry = {
+    id: `fb-${Date.now().toString(36)}`,
+    name: (name || 'Explorer').trim().slice(0, 48),
+    rating: Math.max(1, Math.min(5, Number(rating || 5))),
+    category: category || 'experience',
+    message: message.trim().slice(0, 500),
+    createdAt: new Date().toISOString(),
+  };
+
+  store.feedbackEntries.unshift(entry);
+  saveStore(store);
+
+  res.json({ entry, totalCount: store.feedbackEntries.length });
+});
+
+// ================= AUTO-DISCOVERY PIPELINE =================
 app.get('/api/discovery/status', (_req, res) => {
   const store = getStore();
   const meta = getAutoSchedulerMeta();
@@ -539,7 +727,6 @@ app.get('/api/discovery/status', (_req, res) => {
   });
 });
 
-// POST /api/discovery/scan - Trigger instant automated place discovery (current city or any new city query)
 app.post('/api/discovery/scan', async (req, res) => {
   const { cityQuery, citySlug } = req.body as { cityQuery?: string; citySlug?: string };
   if (cityQuery && cityQuery.trim()) {
@@ -553,12 +740,11 @@ app.post('/api/discovery/scan', async (req, res) => {
     addedPlaces: added,
     message:
       added.length > 0
-        ? `Auto-Radar discovered ${added.length} new â‰¥3.0â˜… spot${added.length > 1 ? 's' : ''}!`
-        : 'Auto-Radar scanned live feeds â€” all current â‰¥3.0â˜… spots are synced.',
+        ? `Auto-Radar discovered ${added.length} new 3.0★+ spot${added.length > 1 ? 's' : ''}!`
+        : 'Auto-Radar scanned live feeds — all current 3.0★+ spots are synced.',
   });
 });
 
-// POST /api/discovery/reverse - Pin any point on the real-time map to resolve City, State & auto-discover spots
 app.post('/api/discovery/reverse', async (req, res) => {
   const { lat, lng } = req.body as { lat?: number; lng?: number };
   if (typeof lat !== 'number' || typeof lng !== 'number') {
@@ -581,5 +767,5 @@ if (fs.existsSync(distDir)) {
 startAutoDiscoveryScheduler();
 
 app.listen(PORT, () => {
-  console.log(`âœ¨ Whereto Intelligence Server running on http://localhost:${PORT}`);
+  console.log(`Whereto 2.0 Intelligence Server running on http://localhost:${PORT}`);
 });

@@ -1,27 +1,49 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   BadgeCheck,
+  Bookmark,
+  Camera,
   Check,
   Clock,
+  Compass,
+  ExternalLink,
+  Info,
   MapPin,
+  MessageSquare,
   Minus,
+  Navigation,
   Plus,
+  ShieldAlert,
   Star,
   Users,
   UtensilsCrossed,
   Wallet,
   X,
 } from 'lucide-react';
-import { ScoredPlace } from '../../shared/types';
+import {
+  CrowdIntelligenceSummary,
+  CrowdLevel,
+  PlaceReview,
+  PlanBResponse,
+  ScoredPlace,
+  WeatherCondition,
+} from '../../shared/types';
 import { CityThemeConfig } from '../themes/cityThemes';
 import { getCategoryIcon } from './PlaceCard';
 
 interface Props {
   place: ScoredPlace | null;
+  weather: WeatherCondition;
+  authToken: string | null;
   theme: CityThemeConfig;
   isSelectedForOuting: boolean;
+  isSaved: boolean;
   onClose: () => void;
   onToggleOutingStop: (place: ScoredPlace) => void;
+  onToggleSavePlace: (place: ScoredPlace) => void;
+  onSelectAlternativePlace: (place: ScoredPlace) => void;
+  onRequireAuth: () => void;
 }
 
 type DurationPreset = 'quick' | 'chill' | 'long';
@@ -39,21 +61,72 @@ const ORDER_CONFIG: Record<OrderIntensity, { label: string; desc: string; factor
   feast: { label: 'Feast', desc: 'Full spread', factor: 1.55 },
 };
 
+const CROWD_LABELS: Record<CrowdLevel, { text: string; tone: string }> = {
+  'very-quiet': { text: 'Very Quiet', tone: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  moderate: { text: 'Moderate', tone: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
+  crowded: { text: 'Crowded', tone: 'bg-orange-500/15 text-orange-700 dark:text-orange-300' },
+  'extremely-crowded': { text: 'Extremely Crowded', tone: 'bg-rose-500/15 text-rose-700 dark:text-rose-300' },
+};
+
 export const PlaceDetailDrawer: React.FC<Props> = ({
   place,
+  weather,
+  authToken,
   theme,
   isSelectedForOuting,
+  isSaved,
   onClose,
   onToggleOutingStop,
+  onToggleSavePlace,
+  onSelectAlternativePlace,
+  onRequireAuth,
 }) => {
   const [people, setPeople] = useState<number>(2);
   const [duration, setDuration] = useState<DurationPreset>('chill');
   const [orderStyle, setOrderStyle] = useState<OrderIntensity>('standard');
+  const [includeCab, setIncludeCab] = useState<boolean>(true);
   const [imgError, setImgError] = useState(false);
+
+  const [crowd, setCrowd] = useState<CrowdIntelligenceSummary | null>(null);
+  const [crowdMsg, setCrowdMsg] = useState<string | null>(null);
+  const [planB, setPlanB] = useState<PlanBResponse | null>(null);
+  const [reviews, setReviews] = useState<PlaceReview[]>([]);
+
+  // Memory Map record form
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [memoryDate, setMemoryDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [memoryRating, setMemoryRating] = useState(5);
+  const [memoryNote, setMemoryNote] = useState('');
+  const [memorySaved, setMemorySaved] = useState(false);
+
+  // Review form
+  const [revRating, setRevRating] = useState(5);
+  const [revComment, setRevComment] = useState('');
+  const [revError, setRevError] = useState<string | null>(null);
 
   useEffect(() => {
     setImgError(false);
-  }, [place?.id]);
+    setCrowdMsg(null);
+    setMemoryOpen(false);
+    setMemorySaved(false);
+    setRevError(null);
+    if (!place) return;
+
+    fetch(`/api/places/${encodeURIComponent(place.id)}/crowd`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setCrowd(d))
+      .catch(() => {});
+
+    fetch(`/api/places/${encodeURIComponent(place.id)}/plan-b?weather=${encodeURIComponent(weather)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setPlanB(d))
+      .catch(() => {});
+
+    fetch(`/api/places/${encodeURIComponent(place.id)}/reviews`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setReviews(d.reviews || []))
+      .catch(() => {});
+  }, [place?.id, weather]);
 
   useEffect(() => {
     if (!place) return;
@@ -70,36 +143,109 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
     const ordFactor = ORDER_CONFIG[orderStyle].factor;
     const basePerPerson = Math.round(place.avgCostPerPerson * durFactor * ordFactor);
     const shareables =
-      people >= 2 ? Math.round(place.avgCostPerPerson * 0.3 * Math.ceil(people / 2)) : 0;
-    const subtotal = basePerPerson * people + shareables;
-    const buffer = Math.round(subtotal * 0.08);
+      people >= 2 ? Math.round(place.avgCostPerPerson * 0.25 * Math.ceil(people / 2)) : 0;
+    const transportEstimate = includeCab ? Math.max(40, Math.round(place.distanceKm * 22)) : 0;
+    const subtotal = basePerPerson * people + shareables + transportEstimate;
+    const buffer = Math.round(subtotal * 0.06);
     const total = subtotal + buffer;
     return {
       total,
       perPerson: Math.round(total / people),
+      transportEstimate,
     };
-  }, [place, people, duration, orderStyle]);
+  }, [place, people, duration, orderStyle, includeCab]);
 
   if (!place || !estimate) return null;
 
   const photoSrc = place.imageUrl || place.photoUrl || '';
+  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
+
+  const submitCrowdCheckIn = async (level: CrowdLevel) => {
+    setCrowdMsg(null);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch(`/api/places/${encodeURIComponent(place.id)}/crowd`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ level }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCrowdMsg(data.error || 'Could not log crowd report.');
+        return;
+      }
+      setCrowd(data);
+      setCrowdMsg('Thanks — live crowd check-in recorded!');
+    } catch {
+      setCrowdMsg('Could not submit crowd check-in right now.');
+    }
+  };
+
+  const submitMemory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken) {
+      onRequireAuth();
+      return;
+    }
+    const res = await fetch('/api/memories', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({
+        placeId: place.id,
+        visitedAt: memoryDate,
+        rating: memoryRating,
+        note: memoryNote,
+      }),
+    });
+    if (res.ok) {
+      setMemorySaved(true);
+      setMemoryNote('');
+      setTimeout(() => setMemoryOpen(false), 1200);
+    }
+  };
+
+  const submitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRevError(null);
+    if (!authToken) {
+      onRequireAuth();
+      return;
+    }
+    const res = await fetch(`/api/places/${encodeURIComponent(place.id)}/reviews`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({ rating: revRating, comment: revComment }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setRevError(data.error || 'Review submission failed.');
+      return;
+    }
+    setReviews(data.reviews || []);
+    setRevComment('');
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-stretch justify-end">
-      {/* Backdrop */}
       <div
         onClick={onClose}
         className="fixed inset-0 bg-[#0B1020]/65 backdrop-blur-sm transition-opacity duration-200"
       />
 
-      {/* Editorial Drawer (Bottom sheet on mobile, side drawer on desktop) */}
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={place.name}
-        className={`relative z-10 w-full md:max-w-lg max-h-[90vh] md:max-h-full md:h-full rounded-t-3xl md:rounded-none overflow-y-auto border-t md:border-t-0 md:border-l shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${theme.surfaceElevated} ${theme.border} ${theme.textPrimary}`}
+        className={`relative z-10 w-full md:max-w-xl max-h-[92vh] md:max-h-full md:h-full rounded-t-3xl md:rounded-none overflow-y-auto border-t md:border-t-0 md:border-l shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${theme.surfaceElevated} ${theme.border} ${theme.textPrimary}`}
       >
-        {/* Large Editorial Photo */}
+        {/* Hero Photo */}
         <div className="relative h-64 w-full bg-gradient-to-br from-[#16203A] to-[#4A2524] overflow-hidden">
           {!imgError && photoSrc ? (
             <img
@@ -113,6 +259,7 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
               {getCategoryIcon(place.category, 'w-12 h-12 text-[#E05A47]')}
             </div>
           )}
+
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/20" />
 
           <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
@@ -139,7 +286,7 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Editorial Body */}
+        {/* Profile Content */}
         <div className="p-6 space-y-5">
           {place.localVerified && (
             <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-1">
@@ -151,16 +298,105 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </div>
           )}
 
-          {/* One-line story */}
-          <p className="text-base leading-relaxed font-medium">{place.tagline}</p>
+          {/* Story & Navigation */}
+          <div className="space-y-3">
+            <p className="text-base leading-relaxed font-medium">{place.tagline}</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0B1020] text-[#FAF5ED] font-semibold"
+              >
+                <Navigation className="w-3.5 h-3.5 text-[#E05A47]" />
+                Navigate in Maps
+                <ExternalLink className="w-3 h-3 opacity-75" />
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!authToken) onRequireAuth();
+                  else setMemoryOpen((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border font-semibold cursor-pointer ${theme.border} ${theme.surface}`}
+              >
+                <Camera className="w-3.5 h-3.5 text-[#E05A47]" />
+                {memorySaved ? 'Recorded in Memory Map ✓' : 'Log to Memory Map'}
+              </button>
+            </div>
+          </div>
 
-          {/* Best time to go */}
-          <div className={`p-4 rounded-2xl border space-y-1 ${theme.border} ${theme.surface}`}>
+          {memoryOpen && (
+            <form onSubmit={submitMemory} className={`p-4 rounded-2xl border space-y-2.5 ${theme.border} ${theme.surface}`}>
+              <div className="text-xs font-bold flex items-center gap-1.5">
+                <Compass className="w-3.5 h-3.5 text-[#E05A47]" />
+                Save Visit to “My WhereTo Journey”
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={memoryDate}
+                  onChange={(e) => setMemoryDate(e.target.value)}
+                  className={`px-3 py-1.5 rounded-xl border text-xs bg-transparent ${theme.border}`}
+                />
+                <select
+                  value={memoryRating}
+                  onChange={(e) => setMemoryRating(Number(e.target.value))}
+                  className={`px-3 py-1.5 rounded-xl border text-xs bg-transparent ${theme.border}`}
+                >
+                  {[5, 4, 3, 2, 1].map((r) => (
+                    <option key={r} value={r} className="text-slate-900">
+                      {r}★ Personal Rating
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <textarea
+                rows={2}
+                value={memoryNote}
+                onChange={(e) => setMemoryNote(e.target.value)}
+                placeholder="Personal memory note..."
+                className={`w-full px-3 py-2 rounded-xl border text-xs bg-transparent ${theme.border}`}
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-full bg-[#E05A47] text-white text-xs font-bold cursor-pointer"
+              >
+                Save Memory
+              </button>
+            </form>
+          )}
+
+          {/* Transparent Match Score Breakdown */}
+          {place.scoreBreakdown && (
+            <div className={`p-4 rounded-2xl border space-y-2 ${theme.border} ${theme.surface}`}>
+              <div className="text-xs font-mono-tech uppercase tracking-wider font-bold text-[var(--wt-accent-text)]">
+                Why {place.intelligenceScore}% Match? (Weighted Formula)
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs font-mono-tech">
+                <div>Pref: {place.scoreBreakdown.preferenceScore}/{place.scoreBreakdown.weights.preference}</div>
+                <div>Weather: {place.scoreBreakdown.weatherScore}/{place.scoreBreakdown.weights.weather}</div>
+                <div>Budget: {place.scoreBreakdown.budgetScore}/{place.scoreBreakdown.weights.budget}</div>
+                <div>Distance: {place.scoreBreakdown.distanceScore}/{place.scoreBreakdown.weights.distance}</div>
+                <div>Time: {place.scoreBreakdown.timeScore}/{place.scoreBreakdown.weights.time}</div>
+                <div>Rating: {place.scoreBreakdown.ratingScore}/{place.scoreBreakdown.weights.rating}</div>
+              </div>
+            </div>
+          )}
+
+          {/* Best time & Honest Hours */}
+          <div className={`p-4 rounded-2xl border space-y-1.5 ${theme.border} ${theme.surface}`}>
             <div className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-semibold text-[var(--wt-accent-text)]">
               <Clock className="w-3.5 h-3.5" />
-              Best time to go
+              Best time to go & Hours
             </div>
             <p className="text-sm">{place.bestTimeHint}</p>
+            <p className={`text-xs flex items-center gap-1 ${theme.textMuted}`}>
+              <Info className="w-3.5 h-3.5 shrink-0" />
+              {place.openingHoursText
+                ? `Hours: ${place.openingHoursText}`
+                : 'Opening hours not verified from live venue feed — double-check locally before late trips.'}
+            </p>
           </div>
 
           {/* Don't leave without ordering */}
@@ -172,19 +408,101 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             <p className="text-sm font-semibold">{place.bestOrder}</p>
           </div>
 
+          {/* Crowd Intelligence */}
+          {crowd && (
+            <div className={`p-4 rounded-2xl border space-y-3 ${theme.border} ${theme.surface}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-mono-tech uppercase tracking-wider font-bold flex items-center gap-1.5">
+                  <Activity className="w-3.5 h-3.5 text-[#E05A47]" />
+                  Crowd Intelligence
+                </div>
+                <span className="px-2 py-0.5 rounded bg-[#0B1020] text-[#FAF5ED] text-[10px] font-mono-tech font-bold">
+                  {crowd.dataSourceLabel}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className={`px-2.5 py-1 rounded-full font-bold ${CROWD_LABELS[crowd.currentLevel].tone}`}>
+                  {CROWD_LABELS[crowd.currentLevel].text}
+                </span>
+                <span className={theme.textMuted}>{crowd.waitEstimateText}</span>
+              </div>
+
+              <div className="grid grid-cols-6 gap-1.5 pt-1 items-end h-14">
+                {crowd.hourlyPattern.map((slot) => (
+                  <div key={slot.hourLabel} className="flex flex-col items-center gap-1 h-full justify-end">
+                    <div
+                      className="w-full rounded-t bg-[#E05A47]/70"
+                      style={{ height: `${Math.max(18, Math.round(slot.occupancyPct * 0.42))}px` }}
+                      title={`${slot.hourLabel}: ${slot.occupancyPct}% (${CROWD_LABELS[slot.level].text})`}
+                    />
+                    <span className="text-[10px] font-mono-tech opacity-75">{slot.hourLabel}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <div className={`text-[11px] font-semibold ${theme.textMuted}`}>
+                  Are you here right now? Report live crowd level:
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['very-quiet', 'moderate', 'crowded', 'extremely-crowded'] as CrowdLevel[]).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => submitCrowdCheckIn(lvl)}
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer hover:border-[#E05A47] ${theme.border}`}
+                    >
+                      {CROWD_LABELS[lvl].text}
+                    </button>
+                  ))}
+                </div>
+                {crowdMsg && <div className="text-xs font-semibold text-[var(--wt-accent-text)]">{crowdMsg}</div>}
+              </div>
+            </div>
+          )}
+
+          {/* Plan B: Intelligent Alternatives */}
+          {planB && planB.alternatives.length > 0 && (
+            <div className={`p-4 rounded-2xl border space-y-2.5 ${theme.border} ${theme.surface}`}>
+              <div className="text-xs font-mono-tech uppercase tracking-wider font-bold flex items-center gap-1.5 text-[var(--wt-accent-text)]">
+                <ShieldAlert className="w-4 h-4" />
+                Plan B: Intelligent Alternatives
+              </div>
+              <p className={`text-xs ${theme.textMuted}`}>{planB.triggerReason}</p>
+              <div className="space-y-2">
+                {planB.alternatives.map((alt) => (
+                  <button
+                    key={alt.id}
+                    type="button"
+                    onClick={() => onSelectAlternativePlace(alt)}
+                    className={`w-full text-left p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+                  >
+                    <div>
+                      <div className="text-xs font-bold">{alt.name}</div>
+                      <div className={`text-[11px] ${theme.textMuted}`}>{alt.planBReason}</div>
+                    </div>
+                    <span className="text-xs font-mono-tech font-bold text-[var(--wt-accent-text)]">
+                      {alt.rating.toFixed(1)}★
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Budget Estimator */}
           <section className={`p-5 rounded-2xl border space-y-4 ${theme.border}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-base">
                 <Wallet className="w-4 h-4 text-[#E05A47]" />
-                Budget Estimator
+                Budget Estimator <span className={`text-xs font-normal ${theme.textMuted}`}>(Estimated)</span>
               </div>
               <span className="text-xs font-mono-tech uppercase px-2.5 py-0.5 rounded-full bg-[var(--wt-accent-soft)] text-[var(--wt-accent-text)] font-bold">
                 {place.budgetTier}
               </span>
             </div>
 
-            {/* People */}
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium flex items-center gap-2">
                 <Users className="w-4 h-4 opacity-75" />
@@ -211,61 +529,48 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Time Spent */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-semibold uppercase tracking-wider opacity-80">
-                Time spent
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {(Object.keys(DURATION_CONFIG) as DurationPreset[]).map((k) => {
-                  const active = duration === k;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setDuration(k)}
-                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                        active
-                          ? 'bg-[#E05A47] text-white border-[#E05A47]'
-                          : `${theme.border} hover:opacity-85`
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{DURATION_CONFIG[k].label}</div>
-                      <div className="text-xs opacity-85">{DURATION_CONFIG[k].timeText}</div>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(Object.keys(DURATION_CONFIG) as DurationPreset[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setDuration(k)}
+                  className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+                    duration === k ? 'bg-[#E05A47] text-white border-[#E05A47]' : `${theme.border}`
+                  }`}
+                >
+                  <div className="text-xs font-bold">{DURATION_CONFIG[k].label}</div>
+                  <div className="text-[11px] opacity-85">{DURATION_CONFIG[k].timeText}</div>
+                </button>
+              ))}
             </div>
 
-            {/* Order Style */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-semibold uppercase tracking-wider opacity-80">
-                Order style
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {(Object.keys(ORDER_CONFIG) as OrderIntensity[]).map((k) => {
-                  const active = orderStyle === k;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setOrderStyle(k)}
-                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                        active
-                          ? 'bg-[#E05A47] text-white border-[#E05A47]'
-                          : `${theme.border} hover:opacity-85`
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{ORDER_CONFIG[k].label}</div>
-                      <div className="text-xs opacity-85">{ORDER_CONFIG[k].desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(Object.keys(ORDER_CONFIG) as OrderIntensity[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setOrderStyle(k)}
+                  className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+                    orderStyle === k ? 'bg-[#E05A47] text-white border-[#E05A47]' : `${theme.border}`
+                  }`}
+                >
+                  <div className="text-xs font-bold">{ORDER_CONFIG[k].label}</div>
+                  <div className="text-[11px] opacity-85">{ORDER_CONFIG[k].desc}</div>
+                </button>
+              ))}
             </div>
 
-            {/* Estimated Total */}
+            <label className="flex items-center justify-between text-xs cursor-pointer">
+              <span>Include local cab/auto transport estimate (~{place.currencySymbol}{estimate.transportEstimate})</span>
+              <input
+                type="checkbox"
+                checked={includeCab}
+                onChange={(e) => setIncludeCab(e.target.checked)}
+                className="accent-[#E05A47]"
+              />
+            </label>
+
             <div className={`pt-3 border-t flex items-end justify-between ${theme.border}`}>
               <div>
                 <div className={`text-xs ${theme.textMuted}`}>
@@ -277,7 +582,7 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
                 </div>
               </div>
               <div className="text-right">
-                <div className={`text-xs ${theme.textMuted}`}>Per person</div>
+                <div className={`text-xs ${theme.textMuted}`}>Est. per person</div>
                 <div className="text-base font-bold font-mono-tech text-[var(--wt-accent-text)]">
                   {place.currencySymbol}
                   {estimate.perPerson.toLocaleString()}
@@ -286,28 +591,99 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </div>
           </section>
 
-          {/* Single Primary CTA */}
-          <button
-            type="button"
-            onClick={() => onToggleOutingStop(place)}
-            className={`w-full py-3.5 px-5 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
-              isSelectedForOuting
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                : 'bg-[#E05A47] hover:bg-[#c94836] text-white shadow-lg'
-            }`}
-          >
-            {isSelectedForOuting ? (
-              <>
-                <Check className="w-4 h-4" />
-                Added to Outing Plan
-              </>
+          {/* Real User Reviews (never fabricated) */}
+          <section className={`p-4 rounded-2xl border space-y-3 ${theme.border} ${theme.surface}`}>
+            <div className="text-xs font-mono-tech uppercase tracking-wider font-bold flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-[#E05A47]" />
+              Community Reviews ({reviews.length})
+            </div>
+
+            {reviews.length === 0 ? (
+              <p className={`text-xs ${theme.textMuted}`}>
+                No user reviews submitted on WhereTo yet. Be the first signed-in explorer to leave an honest note!
+              </p>
             ) : (
-              <>
-                <Plus className="w-4 h-4" />
-                Add to Outing Plan
-              </>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {reviews.map((rev) => (
+                  <div key={rev.id} className={`p-2.5 rounded-xl border text-xs ${theme.border}`}>
+                    <div className="flex justify-between font-bold">
+                      <span>{rev.userName}</span>
+                      <span>{rev.rating}★</span>
+                    </div>
+                    <p className="mt-1">{rev.comment}</p>
+                  </div>
+                ))}
+              </div>
             )}
-          </button>
+
+            <form onSubmit={submitReview} className="space-y-2 pt-1">
+              {revError && <div className="text-xs text-rose-500 font-semibold">{revError}</div>}
+              <div className="flex gap-2">
+                <select
+                  value={revRating}
+                  onChange={(e) => setRevRating(Number(e.target.value))}
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs bg-transparent ${theme.border}`}
+                >
+                  {[5, 4, 3, 2, 1].map((n) => (
+                    <option key={n} value={n} className="text-slate-900">
+                      {n}★
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={revComment}
+                  onChange={(e) => setRevComment(e.target.value)}
+                  placeholder={authToken ? 'Share an honest tip or review...' : 'Sign in to leave a review'}
+                  className={`flex-1 px-3 py-1.5 rounded-xl border text-xs bg-transparent ${theme.border}`}
+                />
+                <button
+                  type="submit"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#0B1020] text-white text-xs font-bold cursor-pointer"
+                >
+                  Post
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Primary CTA + Save Bookmark */}
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => onToggleOutingStop(place)}
+              className={`flex-1 py-3.5 px-5 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+                isSelectedForOuting
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-[#E05A47] hover:bg-[#c94836] text-white shadow-lg'
+              }`}
+            >
+              {isSelectedForOuting ? (
+                <>
+                  <Check className="w-4 h-4" />
+                  Added to Outing Plan
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" />
+                  Add to Outing Plan
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleSavePlace(place)}
+              aria-label={isSaved ? 'Remove from saved places' : 'Save place'}
+              className={`px-4 py-3.5 rounded-full border font-semibold text-sm flex items-center gap-1.5 transition cursor-pointer ${
+                isSaved
+                  ? 'bg-[#0B1020] text-[#FAF5ED] border-[#0B1020]'
+                  : `${theme.border} ${theme.surface}`
+              }`}
+            >
+              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#E05A47] text-[#E05A47]' : ''}`} />
+              {isSaved ? 'Saved' : 'Save'}
+            </button>
+          </div>
         </div>
       </aside>
     </div>

@@ -3,27 +3,36 @@ import confetti from 'canvas-confetti';
 import {
   AlertCircle,
   BadgeCheck,
+  Bot,
   Camera,
   Check,
   Clock,
+  Compass,
   Copy,
   Dices,
+  FlaskConical,
   Gem,
   Globe2,
+  HelpCircle,
   LayoutGrid,
   Loader2,
   LocateFixed,
+  Mail,
   MapPin,
+  MessageSquareHeart,
   Moon,
   Navigation,
   Play,
   Radar,
+  Radio,
+  RefreshCw,
   Route,
   Search,
   Share2,
   SlidersHorizontal,
   Sparkles,
   Sun,
+  User as UserIcon,
   Vote,
 } from 'lucide-react';
 import {
@@ -35,9 +44,11 @@ import {
   LiveWeather,
   MoodTag,
   PlaceCategory,
+  PublicUser,
   ScoredPlace,
   SharedOuting,
   TimeOfDay,
+  VibeEngineResponse,
   WeatherCondition,
 } from '../shared/types';
 import { buildUnifiedTheme } from './themes/cityThemes';
@@ -55,6 +66,14 @@ import { PlanEveningModal } from './components/PlanEveningModal';
 import { GroupVoteView } from './components/GroupVoteView';
 import { VibePhotoModal } from './components/VibePhotoModal';
 import { LocalSubmitModal } from './components/LocalSubmitModal';
+import { AuthModal } from './components/AuthModal';
+import { SupportModal } from './components/SupportModal';
+import { DashboardModal } from './components/DashboardModal';
+import { VibeEngineStrip } from './components/VibeEngineStrip';
+import { DecisionAssistantModal } from './components/DecisionAssistantModal';
+import { WhatIfModal } from './components/WhatIfModal';
+import { AdventureModal } from './components/AdventureModal';
+import { WhereToLiveSection } from './components/WhereToLiveSection';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
   const h = new Date().getHours();
@@ -112,7 +131,7 @@ export function App() {
   });
 
   const [colorMode, setColorMode] = useState<'light' | 'dark'>('light');
-  const [viewMode, setViewMode] = useState<'list' | 'map' | 'galaxy'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'live' | 'map' | 'galaxy'>('list');
   const [cities, setCities] = useState<CityMeta[]>([]);
   const [geoStates, setGeoStates] = useState<GeoStateRegion[]>([]);
   const [citySlug, setCitySlug] = useState<string>(() => {
@@ -129,6 +148,8 @@ export function App() {
   const [weather, setWeather] = useState<WeatherCondition>('golden');
   const [weatherOverridden, setWeatherOverridden] = useState<boolean>(false);
   const [liveWeather, setLiveWeather] = useState<LiveWeather | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState<boolean>(true);
+  const [weatherError, setWeatherError] = useState<string | null>(null);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(detectCurrentTimeOfDay);
   const [budgetTier, setBudgetTier] = useState<BudgetTier | 'any'>('any');
   const [category, setCategory] = useState<PlaceCategory | 'any'>('any');
@@ -154,6 +175,25 @@ export function App() {
   const [surpriseOpen, setSurpriseOpen] = useState<boolean>(false);
   const [surpriseSpinning, setSurpriseSpinning] = useState<boolean>(false);
   const [surprisePick, setSurprisePick] = useState<ScoredPlace | null>(null);
+  const [surpriseSeenIds, setSurpriseSeenIds] = useState<string[]>([]);
+
+  // WhereTo 2.0 Auth, Personal Dashboard, AI Assistant, Simulator & Support
+  const [authToken, setAuthToken] = useState<string | null>(() =>
+    localStorage.getItem('whereto_auth_token')
+  );
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authInitialMode, setAuthInitialMode] = useState<'signup' | 'login'>('signup');
+  const [dashboardOpen, setDashboardOpen] = useState<boolean>(false);
+  const [dashboardTab, setDashboardTab] = useState<'journey' | 'saved' | 'profile'>('journey');
+
+  const [vibeEngine, setVibeEngine] = useState<VibeEngineResponse | null>(null);
+  const [vibeEngineLoading, setVibeEngineLoading] = useState<boolean>(false);
+  const [assistantOpen, setAssistantOpen] = useState<boolean>(false);
+  const [whatIfOpen, setWhatIfOpen] = useState<boolean>(false);
+  const [adventureOpen, setAdventureOpen] = useState<boolean>(false);
+  const [supportModalOpen, setSupportModalOpen] = useState<boolean>(false);
+  const [supportTab, setSupportTab] = useState<'contact' | 'feedback' | 'faq'>('contact');
 
   const [discoveryModalOpen, setDiscoveryModalOpen] = useState<boolean>(false);
   const [discoveryStatus, setDiscoveryStatus] = useState<AutoDiscoveryStatus | null>(null);
@@ -239,16 +279,37 @@ export function App() {
     } catch {}
   }, []);
 
-  const fetchWeatherForCity = useCallback(async (slug: string) => {
-    try {
-      const res = await fetch(`/api/weather?citySlug=${encodeURIComponent(slug)}`);
-      if (!res.ok) return;
-      const data = (await res.json()) as { weather: LiveWeather };
-      setLiveWeather(data.weather);
-      setWeather(data.weather.condition);
-      setWeatherOverridden(false);
-    } catch {}
-  }, []);
+  const fetchWeatherForCity = useCallback(
+    async (slug: string, forceRefresh = false) => {
+      setWeatherLoading(true);
+      setWeatherError(null);
+      try {
+        const params = new URLSearchParams({ citySlug: slug });
+        if (userCoords && originLabel === 'from your live GPS') {
+          params.set('lat', String(userCoords.lat));
+          params.set('lng', String(userCoords.lng));
+        }
+        if (forceRefresh) params.set('refresh', 'true');
+        const res = await fetch(`/api/weather?${params.toString()}`);
+        const data = (await res.json()) as { weather: LiveWeather };
+        if (!res.ok || !data.weather?.available) {
+          setLiveWeather(data.weather || null);
+          setWeatherError(
+            data.weather?.error || 'Live weather cannot currently be retrieved.'
+          );
+          return;
+        }
+        setLiveWeather(data.weather);
+        setWeather(data.weather.condition);
+        setWeatherOverridden(false);
+      } catch {
+        setWeatherError('Unable to contact weather endpoint right now.');
+      } finally {
+        setWeatherLoading(false);
+      }
+    },
+    [userCoords, originLabel]
+  );
 
   const fetchPlaces = useCallback(async () => {
     setLoadingPlaces(true);
@@ -271,7 +332,9 @@ export function App() {
         params.set('lng', String(userCoords.lng));
         if (originLabel) params.set('originLabel', originLabel);
       }
-      const res = await fetch(`/api/places?${params.toString()}`);
+      const headers: Record<string, string> = {};
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch(`/api/places?${params.toString()}`, { headers });
       if (!res.ok) throw new Error('Could not reach places API');
       const data = (await res.json()) as { places: ScoredPlace[] };
       setPlaces(data.places);
@@ -294,6 +357,43 @@ export function App() {
     searchQuery,
     userCoords,
     originLabel,
+    authToken,
+  ]);
+
+  const fetchVibeEngine = useCallback(async () => {
+    setVibeEngineLoading(true);
+    try {
+      const params = new URLSearchParams({
+        city: citySlug,
+        weather,
+        time: timeOfDay,
+        budget: budgetTier,
+        sunsetActive: String(Boolean(liveWeather?.intelligence?.sunsetWindowActive)),
+      });
+      if (userCoords) {
+        params.set('lat', String(userCoords.lat));
+        params.set('lng', String(userCoords.lng));
+      }
+      const headers: Record<string, string> = {};
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const res = await fetch(`/api/vibe-engine?${params.toString()}`, { headers });
+      if (res.ok) {
+        const data = (await res.json()) as VibeEngineResponse;
+        setVibeEngine(data);
+      }
+    } catch {
+      // keep silent gracefully
+    } finally {
+      setVibeEngineLoading(false);
+    }
+  }, [
+    citySlug,
+    weather,
+    timeOfDay,
+    budgetTier,
+    userCoords,
+    authToken,
+    liveWeather?.intelligence?.sunsetWindowActive,
   ]);
 
   const fetchDiscoveryStatus = useCallback(async () => {
@@ -362,6 +462,22 @@ export function App() {
       }
     })();
 
+    const savedTok = localStorage.getItem('whereto_auth_token');
+    if (savedTok) {
+      fetch('/api/auth/me', { headers: { Authorization: `Bearer ${savedTok}` } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { user?: PublicUser } | null) => {
+          if (mounted && data?.user) {
+            setUser(data.user);
+            setAuthToken(savedTok);
+          } else if (mounted) {
+            localStorage.removeItem('whereto_auth_token');
+            setAuthToken(null);
+          }
+        })
+        .catch(() => {});
+    }
+
     const params = new URLSearchParams(window.location.search);
     const sharedId = params.get('outing');
     const voteId = params.get('vote');
@@ -386,7 +502,69 @@ export function App() {
 
   useEffect(() => {
     fetchPlaces();
-  }, [fetchPlaces]);
+    fetchVibeEngine();
+  }, [fetchPlaces, fetchVibeEngine]);
+
+  const handleAuthSuccess = (token: string, authedUser: PublicUser) => {
+    localStorage.setItem('whereto_auth_token', token);
+    setAuthToken(token);
+    setUser(authedUser);
+    showToast(`Welcome to Whereto, ${authedUser.name}!`);
+  };
+
+  const handleLogout = async () => {
+    if (authToken) {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }).catch(() => {});
+    }
+    localStorage.removeItem('whereto_auth_token');
+    setAuthToken(null);
+    setUser(null);
+    showToast('Signed out of Whereto.');
+  };
+
+  const openPlaceWithTracking = (place: ScoredPlace) => {
+    setHighlightedPlaceId(place.id);
+    setSelectedPlace(place);
+    if (authToken) {
+      fetch('/api/auth/recently-viewed', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ placeId: place.id }),
+      }).catch(() => {});
+    }
+  };
+
+  const handleToggleSavePlace = async (place: ScoredPlace) => {
+    if (!authToken || !user) {
+      setAuthInitialMode('signup');
+      setAuthModalOpen(true);
+      showToast('Sign in or create an account to save favourite spots.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/auth/save-place', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ placeId: place.id }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { saved: boolean; user: PublicUser };
+        setUser(data.user);
+        showToast(data.saved ? `Saved ${place.name} to your account` : `Removed ${place.name} from saved`);
+      }
+    } catch {
+      showToast('Could not update saved places right now.');
+    }
+  };
 
   useEffect(() => {
     const id = setInterval(fetchDiscoveryStatus, 30000);
@@ -408,13 +586,19 @@ export function App() {
         params.set('lng', String(userCoords.lng));
         if (originLabel) params.set('originLabel', originLabel);
       }
-      if (surprisePick?.id) params.set('excludeId', surprisePick.id);
+      if (surprisePick?.id) {
+        const nextExcludes = Array.from(new Set([surprisePick.id, ...surpriseSeenIds])).slice(0, 12);
+        params.set('excludeIds', nextExcludes.join(','));
+      } else if (surpriseSeenIds.length > 0) {
+        params.set('excludeIds', surpriseSeenIds.join(','));
+      }
       const res = await fetch(`/api/surprise?${params.toString()}`);
       const data = (await res.json()) as { place: ScoredPlace | null };
       setTimeout(() => {
         setSurprisePick(data.place);
         setSurpriseSpinning(false);
         if (data.place) {
+          setSurpriseSeenIds((prev) => Array.from(new Set([data.place!.id, ...prev])).slice(0, 12));
           confetti({ particleCount: 45, spread: 60, origin: { y: 0.6 } });
         }
       }, 600);
@@ -489,7 +673,10 @@ export function App() {
   );
 
   const rankingShiftMessage = useMemo(() => {
-    const tempText = liveWeather ? `${liveWeather.tempC}°C` : '';
+    if (liveWeather?.available && !weatherOverridden) {
+      return liveWeather.intelligence.banner;
+    }
+    const tempText = liveWeather?.available && liveWeather.tempC !== null ? `${liveWeather.tempC}°C` : '';
     if (weather === 'rainy') {
       return `Rainy weather ${tempText ? `(${tempText})` : ''} — indoor cafes & book nooks moved up.`;
     }
@@ -509,10 +696,12 @@ export function App() {
       return `Cloudy skies ${tempText ? `(${tempText})` : ''} — cozy indoor spots & art spaces moved up.`;
     }
     return `Clear ${tempText || 'weather'} — outdoor courtyards, cafes & trails ranked by vibe.`;
-  }, [weather, timeOfDay, liveWeather]);
+  }, [weather, timeOfDay, liveWeather, weatherOverridden]);
 
   const isWeatherActuallyLive =
-    liveWeather?.source === 'open-meteo' && !weatherOverridden;
+    Boolean(liveWeather?.available) &&
+    (liveWeather?.source === 'open-meteo' || liveWeather?.source === 'openweathermap') &&
+    !weatherOverridden;
 
   const activeRefineCount =
     (neighborhood !== 'any' ? 1 : 0) +
@@ -612,7 +801,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setDiscoveryModalOpen(true)}
-              className={`hidden sm:inline-flex px-3.5 py-2 rounded-full border text-xs font-semibold items-center gap-1.5 ${theme.border} hover:opacity-80 cursor-pointer`}
+              className={`hidden md:inline-flex px-3.5 py-2 rounded-full border text-xs font-semibold items-center gap-1.5 ${theme.border} hover:opacity-80 cursor-pointer`}
             >
               <Radar className="w-3.5 h-3.5 text-[#E05A47]" />
               Add City
@@ -620,17 +809,67 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setOutingModalOpen(true)}
-              className="px-4 py-2 rounded-full font-bold text-xs text-white bg-[#E05A47] hover:bg-[#c94836] flex items-center gap-1.5 shadow-sm cursor-pointer"
+              onClick={() => {
+                setSupportTab('feedback');
+                setSupportModalOpen(true);
+              }}
+              aria-label="Contact and Feedback"
+              title="Contact Us & Feedback"
+              className={`p-2.5 rounded-full border ${theme.border} hover:opacity-80 cursor-pointer`}
             >
-              <Route className="w-3.5 h-3.5" />
+              <MessageSquareHeart className="w-4 h-4 text-[#E05A47]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOutingModalOpen(true)}
+              className={`px-3.5 py-2 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer ${theme.border}`}
+            >
+              <Route className="w-3.5 h-3.5 text-[#E05A47]" />
               <span>Outing</span>
               {customOutingStops.length > 0 && (
-                <span className="px-1.5 rounded-full bg-white text-[#0B1020] text-[11px] font-extrabold">
+                <span className="px-1.5 rounded-full bg-[#E05A47] text-white text-[11px] font-extrabold">
                   {customOutingStops.length}
                 </span>
               )}
             </button>
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDashboardTab('journey');
+                  setDashboardOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-full bg-[#0B1020] text-[#FAF5ED] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <UserIcon className="w-3.5 h-3.5 text-[#E05A47]" />
+                <span>{user.name.split(' ')[0]}</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthInitialMode('login');
+                    setAuthModalOpen(true);
+                  }}
+                  className={`hidden sm:inline-flex px-3.5 py-2 rounded-full border text-xs font-semibold cursor-pointer ${theme.border}`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthInitialMode('signup');
+                    setAuthModalOpen(true);
+                  }}
+                  className="px-4 py-2 rounded-full font-bold text-xs text-white bg-[#E05A47] hover:bg-[#c94836] shadow-sm cursor-pointer"
+                >
+                  Sign Up
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -673,21 +912,46 @@ export function App() {
           <section className={`rounded-[var(--wt-radius-panel)] border p-6 sm:p-8 space-y-5 ${theme.surface} ${theme.border}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                {liveWeather && (
+                {weatherLoading && !liveWeather ? (
                   <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-medium ${theme.border}`}>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E05A47]" />
+                    <span>Fetching live weather...</span>
+                  </span>
+                ) : weatherError || !liveWeather?.available ? (
+                  <button
+                    type="button"
+                    onClick={() => fetchWeatherForCity(citySlug, true)}
+                    className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border border-rose-500/40 bg-rose-500/10 text-xs font-semibold cursor-pointer`}
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-500" />
+                    <span>Live weather unavailable</span>
+                    <RefreshCw className="w-3 h-3" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('live')}
+                    title="Click to open detailed hourly, sunset & 3-day weather intelligence"
+                    className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-medium cursor-pointer hover:border-[#E05A47] ${theme.border}`}
+                  >
                     <Sun className="w-3.5 h-3.5 text-[#E05A47]" />
                     <span className="font-mono-tech font-bold">{liveWeather.tempC}°C</span>
                     <span>{liveWeather.label}</span>
+                    {typeof liveWeather.feelsLikeC === 'number' && (
+                      <span className={`hidden sm:inline ${theme.textMuted}`}>
+                        · Feels {liveWeather.feelsLikeC}°C
+                      </span>
+                    )}
                     {isWeatherActuallyLive ? (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-mono-tech font-bold">
-                        LIVE
+                        LIVE {liveWeather.updatedAt ? new Date(liveWeather.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                       </span>
                     ) : (
                       <span className={`text-[11px] ${theme.textMuted}`}>
-                        ({weatherOverridden ? 'Manual override' : 'Estimated'})
+                        (Manual override)
                       </span>
                     )}
-                  </span>
+                  </button>
                 )}
               </div>
 
@@ -749,11 +1013,38 @@ export function App() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setEveningModalOpen(true)}
+                  onClick={() => setAssistantOpen(true)}
                   className="px-5 py-2.5 rounded-full bg-[#E05A47] hover:bg-[#c94836] text-white font-semibold text-sm flex items-center gap-2 shadow-sm cursor-pointer transition"
                 >
-                  <Clock className="w-4 h-4" />
-                  Plan My Evening
+                  <Bot className="w-4 h-4" />
+                  Ask Decision Assistant
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAdventureOpen(true)}
+                  className="px-4 py-2.5 rounded-full bg-[#0B1020] text-[#FAF5ED] hover:opacity-90 font-semibold text-sm flex items-center gap-2 shadow-sm cursor-pointer transition"
+                >
+                  <Compass className="w-4 h-4 text-[#E05A47]" />
+                  Create My Adventure
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setWhatIfOpen(true)}
+                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
+                >
+                  <FlaskConical className="w-4 h-4 text-amber-500" />
+                  What If?
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEveningModalOpen(true)}
+                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
+                >
+                  <Clock className="w-4 h-4 text-[#E05A47]" />
+                  Plan Evening
                 </button>
 
                 <button
@@ -771,7 +1062,7 @@ export function App() {
                   className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
                 >
                   <Camera className="w-4 h-4 text-[#E05A47]" />
-                  Vibe From Photo
+                  Vibe Photo
                 </button>
 
                 <button
@@ -780,7 +1071,7 @@ export function App() {
                   className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
                 >
                   <Vote className="w-4 h-4 text-[#E05A47]" />
-                  Group Vote Link
+                  Group Trip Vote
                 </button>
 
                 <button
@@ -802,7 +1093,7 @@ export function App() {
                   className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
                 >
                   <BadgeCheck className="w-4 h-4 text-emerald-600" />
-                  Verify Local Spot
+                  Local Lens
                 </button>
               </div>
             </div>
@@ -929,9 +1220,33 @@ export function App() {
               <button
                 type="button"
                 role="tab"
+                aria-selected={viewMode === 'list'}
+                onClick={() => setViewMode('list')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'list' ? 'bg-[#E05A47] text-white' : theme.textMuted
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Explore
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'live'}
+                onClick={() => setViewMode('live')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'live' ? 'bg-[#E05A47] text-white' : theme.textMuted
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5" />
+                WhereTo Live
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={viewMode === 'galaxy'}
                 onClick={() => setViewMode('galaxy')}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'galaxy' ? 'bg-[#E05A47] text-white' : theme.textMuted
                 }`}
               >
@@ -943,24 +1258,12 @@ export function App() {
                 role="tab"
                 aria-selected={viewMode === 'map'}
                 onClick={() => setViewMode('map')}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'map' ? 'bg-[#E05A47] text-white' : theme.textMuted
                 }`}
               >
                 <Globe2 className="w-3.5 h-3.5" />
                 Map View
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'list'}
-                onClick={() => setViewMode('list')}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                  viewMode === 'list' ? 'bg-[#E05A47] text-white' : theme.textMuted
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                List View
               </button>
             </div>
           </div>
@@ -981,17 +1284,39 @@ export function App() {
             </div>
           )}
 
-          {/* Active View: Vibe Galaxy, Map View, or List View */}
+          {/* Stage 4: Real-Time Vibe Engine Top 5 Strip */}
+          {viewMode === 'list' && (
+            <VibeEngineStrip
+              engine={vibeEngine}
+              loading={vibeEngineLoading}
+              theme={theme}
+              onSelectPlace={openPlaceWithTracking}
+            />
+          )}
+
+          {/* Stage 8: WhereTo Live Hub */}
+          {viewMode === 'live' && (
+            <WhereToLiveSection
+              city={currentCity}
+              userCoords={userCoords}
+              weatherLoading={weatherLoading}
+              weatherError={weatherError}
+              liveWeather={liveWeather}
+              theme={theme}
+              onRefreshWeather={() => fetchWeatherForCity(citySlug, true)}
+              onSelectPlace={openPlaceWithTracking}
+            />
+          )}
+
+          {/* Active View: Vibe Galaxy or Map View */}
           {viewMode === 'galaxy' && (
             <VibeGalaxyView
               places={places}
               cityName={currentCity.name}
               activeMood={mood}
               theme={theme}
-              onSelectPlace={(p) => {
-                setHighlightedPlaceId(p.id);
-                setSelectedPlace(p);
-              }}
+              onSelectClusterMood={(nextMood) => setMood(nextMood)}
+              onSelectPlace={openPlaceWithTracking}
             />
           )}
 
@@ -1002,6 +1327,7 @@ export function App() {
               currentCity={currentCity}
               places={places}
               highlightedPlaceId={highlightedPlaceId}
+              userCoords={userCoords}
               theme={theme}
               onSelectCity={(slug) => setCitySlug(slug)}
               onHighlightPlace={(place) => {
@@ -1009,7 +1335,7 @@ export function App() {
                 const el = document.getElementById(`place-card-${place.id}`);
                 el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}
-              onSelectPlace={(place) => setSelectedPlace(place)}
+              onSelectPlace={openPlaceWithTracking}
               onCityDiscovered={async (city, msg) => {
                 await fetchCities();
                 setCitySlug(city.slug);
@@ -1050,39 +1376,102 @@ export function App() {
                   place={place}
                   theme={theme}
                   isHighlighted={highlightedPlaceId === place.id}
-                  onOpenDetail={(p) => {
-                    setHighlightedPlaceId(p.id);
-                    setSelectedPlace(p);
-                  }}
+                  onOpenDetail={openPlaceWithTracking}
                 />
               ))}
             </section>
           )}
 
-          <footer className={`rounded-[var(--wt-radius-panel)] border p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${theme.surface} ${theme.border}`}>
-            <div>
-              <div className="font-editorial text-2xl">
-                Share Whereto<span className="text-[#E05A47]">.</span>
+          <footer className={`rounded-[var(--wt-radius-panel)] border p-6 space-y-5 ${theme.surface} ${theme.border}`}>
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div>
+                <div className="font-editorial text-2xl">
+                  WhereTo<span className="text-[#E05A47]">.</span>
+                </div>
+                <p className={`text-sm ${theme.textMuted}`}>
+                  Send this {currentCity.name} view or start a live group decision poll.
+                </p>
               </div>
-              <p className={`text-sm ${theme.textMuted}`}>
-                Send this {currentCity.name} view or start a live squad vote link.
-              </p>
+              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                <input
+                  readOnly
+                  value={shareableSiteUrl}
+                  aria-label="Shareable site URL"
+                  className={`flex-1 md:w-64 px-3.5 py-2 rounded-full border text-xs font-mono-tech bg-transparent ${theme.border}`}
+                />
+                <button
+                  type="button"
+                  onClick={handleCopySiteLink}
+                  className="px-4 py-2 rounded-full bg-[#E05A47] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {siteLinkCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {siteLinkCopied ? 'Copied' : 'Copy Link'}
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-              <input
-                readOnly
-                value={shareableSiteUrl}
-                aria-label="Shareable site URL"
-                className={`flex-1 md:w-64 px-3.5 py-2 rounded-full border text-xs font-mono-tech bg-transparent ${theme.border}`}
-              />
-              <button
-                type="button"
-                onClick={handleCopySiteLink}
-                className="px-4 py-2 rounded-full bg-[#E05A47] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                {siteLinkCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {siteLinkCopied ? 'Copied' : 'Copy Link'}
-              </button>
+
+            <div className={`pt-4 border-t flex flex-wrap items-center justify-between gap-3 text-xs ${theme.border}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSupportTab('contact');
+                    setSupportModalOpen(true);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full border font-semibold inline-flex items-center gap-1.5 cursor-pointer ${theme.border}`}
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#E05A47]" />
+                  Contact Us
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSupportTab('feedback');
+                    setSupportModalOpen(true);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full border font-semibold inline-flex items-center gap-1.5 cursor-pointer ${theme.border}`}
+                >
+                  <MessageSquareHeart className="w-3.5 h-3.5 text-[#E05A47]" />
+                  Feedback
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSupportTab('faq');
+                    setSupportModalOpen(true);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full border font-semibold inline-flex items-center gap-1.5 cursor-pointer ${theme.border}`}
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-[#E05A47]" />
+                  FAQ & Pledge
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDashboardTab('journey');
+                      setDashboardOpen(true);
+                    }}
+                    className="font-semibold text-[var(--wt-accent-text)] underline underline-offset-4 cursor-pointer"
+                  >
+                    Open Memory Map & Dashboard
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthInitialMode('signup');
+                      setAuthModalOpen(true);
+                    }}
+                    className="font-semibold text-[var(--wt-accent-text)] underline underline-offset-4 cursor-pointer"
+                  >
+                    Create Free Explorer Account
+                  </button>
+                )}
+              </div>
             </div>
           </footer>
         </main>
@@ -1096,11 +1485,27 @@ export function App() {
         >
           <button
             type="button"
-            onClick={() => setViewMode((v) => (v === 'galaxy' ? 'list' : 'galaxy'))}
-            className={`flex flex-col items-center gap-0.5 text-xs font-semibold ${viewMode === 'galaxy' ? 'text-[#E05A47]' : ''}`}
+            onClick={() => setViewMode('live')}
+            className={`flex flex-col items-center gap-0.5 text-xs font-semibold ${viewMode === 'live' ? 'text-[#E05A47]' : ''}`}
           >
-            <Sparkles className="w-5 h-5" />
-            Galaxy
+            <Radio className="w-5 h-5" />
+            Live
+          </button>
+          <button
+            type="button"
+            onClick={() => setAssistantOpen(true)}
+            className="flex flex-col items-center gap-0.5 text-xs font-semibold text-[#E05A47]"
+          >
+            <Bot className="w-5 h-5" />
+            Assistant
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdventureOpen(true)}
+            className="flex flex-col items-center gap-0.5 text-xs font-semibold"
+          >
+            <Compass className="w-5 h-5" />
+            Adventure
           </button>
           <button
             type="button"
@@ -1109,22 +1514,6 @@ export function App() {
           >
             <Globe2 className="w-5 h-5" />
             Map
-          </button>
-          <button
-            type="button"
-            onClick={() => setEveningModalOpen(true)}
-            className="flex flex-col items-center gap-0.5 text-xs font-semibold text-[#E05A47]"
-          >
-            <Clock className="w-5 h-5" />
-            Evening
-          </button>
-          <button
-            type="button"
-            onClick={handleStartQuickGroupVote}
-            className="flex flex-col items-center gap-0.5 text-xs font-semibold"
-          >
-            <Vote className="w-5 h-5" />
-            Vote
           </button>
         </nav>
       )}
@@ -1146,12 +1535,23 @@ export function App() {
 
       <PlaceDetailDrawer
         place={selectedPlace}
+        weather={weather}
+        authToken={authToken}
         theme={theme}
         isSelectedForOuting={
           selectedPlace ? customOutingStops.some((p) => p.id === selectedPlace.id) : false
         }
+        isSaved={
+          Boolean(selectedPlace && user?.savedPlaceIds.includes(selectedPlace.id))
+        }
         onClose={() => setSelectedPlace(null)}
         onToggleOutingStop={toggleOutingStop}
+        onToggleSavePlace={handleToggleSavePlace}
+        onSelectAlternativePlace={openPlaceWithTracking}
+        onRequireAuth={() => {
+          setAuthInitialMode('signup');
+          setAuthModalOpen(true);
+        }}
       />
 
       <PlanEveningModal
@@ -1182,11 +1582,16 @@ export function App() {
       <LocalSubmitModal
         isOpen={localSubmitOpen}
         city={currentCity}
+        authToken={authToken}
         theme={theme}
         onClose={() => setLocalSubmitOpen(false)}
         onSubmitted={(name) => {
-          showToast(`Published Local-Verified spot: ${name}!`);
+          showToast(`Local Lens updated: ${name}`);
           fetchPlaces();
+        }}
+        onRequireAuth={() => {
+          setAuthInitialMode('signup');
+          setAuthModalOpen(true);
         }}
       />
 
@@ -1235,6 +1640,89 @@ export function App() {
           }
           if (msg) showToast(msg);
         }}
+      />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        user={user}
+        cities={cities}
+        savedPlaces={places.filter((p) => user?.savedPlaceIds.includes(p.id))}
+        theme={theme}
+        initialMode={authInitialMode}
+        authToken={authToken}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthSuccess={handleAuthSuccess}
+        onUserUpdated={(u) => setUser(u)}
+        onLogout={handleLogout}
+        onSelectSavedPlace={openPlaceWithTracking}
+        onOpenDashboard={() => {
+          setDashboardTab('journey');
+          setDashboardOpen(true);
+        }}
+      />
+
+      <DashboardModal
+        isOpen={dashboardOpen}
+        user={user}
+        authToken={authToken}
+        cities={cities}
+        allKnownPlaces={places}
+        theme={theme}
+        initialTab={dashboardTab}
+        onClose={() => setDashboardOpen(false)}
+        onUserUpdated={(u) => {
+          setUser(u);
+          fetchPlaces();
+          fetchVibeEngine();
+        }}
+        onOpenPlace={openPlaceWithTracking}
+      />
+
+      <DecisionAssistantModal
+        isOpen={assistantOpen}
+        city={currentCity}
+        weather={weather}
+        userCoords={userCoords}
+        authToken={authToken}
+        theme={theme}
+        onClose={() => setAssistantOpen(false)}
+        onSelectPlace={openPlaceWithTracking}
+      />
+
+      <WhatIfModal
+        isOpen={whatIfOpen}
+        city={currentCity}
+        liveWeather={liveWeather}
+        userCoords={userCoords}
+        theme={theme}
+        onClose={() => setWhatIfOpen(false)}
+        onSelectPlace={openPlaceWithTracking}
+      />
+
+      <AdventureModal
+        isOpen={adventureOpen}
+        city={currentCity}
+        weather={weather}
+        userCoords={userCoords}
+        authToken={authToken}
+        theme={theme}
+        onClose={() => setAdventureOpen(false)}
+        onOpenSharedOuting={(shareId) => {
+          window.history.replaceState({}, '', `/?outing=${shareId}`);
+          loadSharedOutingById(shareId);
+        }}
+        onRequireAuth={() => {
+          setAuthInitialMode('signup');
+          setAuthModalOpen(true);
+        }}
+      />
+
+      <SupportModal
+        isOpen={supportModalOpen}
+        initialTab={supportTab}
+        user={user}
+        theme={theme}
+        onClose={() => setSupportModalOpen(false)}
       />
     </div>
   );

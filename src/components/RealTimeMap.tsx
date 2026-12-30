@@ -11,7 +11,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { CityMeta, GeoStateRegion, ScoredPlace } from '../../shared/types';
+import { CityMeta, GeoStateRegion, PlaceCategory, ScoredPlace } from '../../shared/types';
 import { CityThemeConfig } from '../themes/cityThemes';
 
 interface Props {
@@ -20,6 +20,7 @@ interface Props {
   currentCity: CityMeta;
   places: ScoredPlace[];
   highlightedPlaceId?: string | null;
+  userCoords?: { lat: number; lng: number } | null;
   theme: CityThemeConfig;
   initialWorldMode?: boolean;
   onSelectCity: (slug: string) => void;
@@ -67,6 +68,7 @@ export const RealTimeMap: React.FC<Props> = ({
   currentCity,
   places,
   highlightedPlaceId,
+  userCoords,
   theme,
   initialWorldMode = false,
   onSelectCity,
@@ -85,6 +87,7 @@ export const RealTimeMap: React.FC<Props> = ({
   const [zoomLevel, setZoomLevel] = useState<number>(initialWorldMode ? 5 : 12);
   const [expanded, setExpanded] = useState(false);
   const [selectedStateId, setSelectedStateId] = useState<string>('rajasthan');
+  const [mapCatFilter, setMapCatFilter] = useState<PlaceCategory | 'all'>('all');
   const [pinLoading, setPinLoading] = useState(false);
   const [mapQuery, setMapQuery] = useState('');
   const [statusNote, setStatusNote] = useState<string>(
@@ -303,9 +306,36 @@ export const RealTimeMap: React.FC<Props> = ({
         marker.addTo(layerGroup);
       });
     } else {
-      setStatusNote(`${places.length} spots in ${currentCity.name} · Click a pin to jump to card`);
+      const visiblePlaces =
+        mapCatFilter === 'all' ? places : places.filter((p) => p.category === mapCatFilter);
+      setStatusNote(`${visiblePlaces.length} spots in ${currentCity.name} · Tap pin for details & route distance`);
+
+      // User / starting origin marker + route connector line to highlighted spot
+      if (userCoords) {
+        const userPin = L.circleMarker([userCoords.lat, userCoords.lng], {
+          radius: 7,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: '#10B981',
+          fillOpacity: 1,
+        });
+        userPin.bindTooltip('Your Starting Location');
+        userPin.addTo(layerGroup);
+
+        const targetSpot = visiblePlaces.find((p) => p.id === highlightedPlaceId);
+        if (targetSpot) {
+          L.polyline(
+            [
+              [userCoords.lat, userCoords.lng],
+              [targetSpot.lat, targetSpot.lng],
+            ],
+            { color: '#E05A47', weight: 2.5, dashArray: '6, 6', opacity: 0.85 }
+          ).addTo(layerGroup);
+        }
+      }
+
       const cellDeg = zoomLevel <= 10 ? 0.045 : zoomLevel <= 11 ? 0.014 : 0;
-      const clusters = clusterPoints(places, cellDeg);
+      const clusters = clusterPoints(visiblePlaces, cellDeg);
 
       clusters.forEach((bucket) => {
         if (bucket.items.length > 1) {
@@ -339,7 +369,7 @@ export const RealTimeMap: React.FC<Props> = ({
         marker.bindTooltip(
           `<div>
             <strong>${place.name}</strong><br/>
-            <span>★ ${place.rating.toFixed(1)} · ~${place.currencySymbol}${place.avgCostPerPerson}</span>
+            <span>★ ${place.rating.toFixed(1)} · ${place.distanceKm} km (${place.travelTimeText}) · ~${place.currencySymbol}${place.avgCostPerPerson}</span>
           </div>`,
           { direction: 'top', offset: [0, -8] }
         );
@@ -361,6 +391,8 @@ export const RealTimeMap: React.FC<Props> = ({
     currentCity,
     places,
     highlightedPlaceId,
+    userCoords,
+    mapCatFilter,
     onSelectCity,
     onHighlightPlace,
     onSelectPlace,
@@ -501,6 +533,28 @@ export const RealTimeMap: React.FC<Props> = ({
             </button>
           </form>
         </div>
+
+        {/* Category Filter Strip inside Map */}
+        {mapMode === 'city' && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pt-1">
+            {(['all', 'cafe', 'rooftop', 'hidden-spot', 'viewpoint', 'eatery', 'bookstore', 'gallery', 'nightlife'] as const).map(
+              (cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setMapCatFilter(cat)}
+                  className={`px-3 py-1 rounded-full border text-[11px] font-semibold capitalize whitespace-nowrap cursor-pointer ${
+                    mapCatFilter === cat
+                      ? 'bg-[#0B1020] text-[#FAF5ED] border-[#0B1020]'
+                      : `${theme.border} ${theme.textMuted}`
+                  }`}
+                >
+                  {cat === 'all' ? 'All Categories' : cat.replace('-', ' ')}
+                </button>
+              )
+            )}
+          </div>
+        )}
       </div>
 
       {/* Live Map Canvas with Skeleton Shimmer While Tiles Load */}

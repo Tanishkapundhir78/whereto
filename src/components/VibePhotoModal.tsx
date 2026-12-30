@@ -101,6 +101,7 @@ export const VibePhotoModal: React.FC<Props> = ({
 }) => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [detectedMoods, setDetectedMoods] = useState<MoodTag[]>([]);
+  const [analysisDisclosure, setAnalysisDisclosure] = useState<string | null>(null);
   const [matches, setMatches] = useState<ScoredPlace[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -126,9 +127,11 @@ export const VibePhotoModal: React.FC<Props> = ({
       });
       const data = (await res.json()) as {
         detectedMoods: MoodTag[];
+        analysisDisclosure?: string;
         places: ScoredPlace[];
       };
       setDetectedMoods(data.detectedMoods);
+      setAnalysisDisclosure(data.analysisDisclosure || null);
       setMatches(data.places);
     } finally {
       setLoading(false);
@@ -206,6 +209,9 @@ export const VibePhotoModal: React.FC<Props> = ({
               <Sparkles className="w-3.5 h-3.5 text-[#E05A47]" />
               Detected vibes: {detectedMoods.join(', ')}
             </div>
+            {analysisDisclosure && (
+              <p className={`text-[11px] ${theme.textMuted}`}>{analysisDisclosure}</p>
+            )}
 
             {matches.map((p) => (
               <button

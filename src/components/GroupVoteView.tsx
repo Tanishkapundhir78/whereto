@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Calendar,
   Check,
+  Clock,
   Copy,
   Crown,
   MapPin,
+  Sparkles,
   Star,
   Users,
   Vote,
+  Wallet,
 } from 'lucide-react';
 import { GroupVotePoll, VoteChoice } from '../../shared/types';
 import { CityThemeConfig } from '../themes/cityThemes';
@@ -26,12 +30,14 @@ export const GroupVoteView: React.FC<Props> = ({
   onPollUpdated,
 }) => {
   const [voterName, setVoterName] = useState('');
+  const [budgetMax, setBudgetMax] = useState('750');
+  const [preferredDate, setPreferredDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [choices, setChoices] = useState<Record<string, VoteChoice>>({});
   const [submitting, setSubmitting] = useState(false);
   const [hasVoted, setHasVoted] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Live poll sync every 8 seconds so friends see winning option update in real time
   useEffect(() => {
     const id = setInterval(async () => {
       try {
@@ -51,6 +57,7 @@ export const GroupVoteView: React.FC<Props> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     setSubmitting(true);
     try {
       const filled: Record<string, VoteChoice> = {};
@@ -62,14 +69,18 @@ export const GroupVoteView: React.FC<Props> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voterName: voterName.trim() || 'Friend',
+          budgetMax: Number(budgetMax) || undefined,
+          preferredDate,
           choices: filled,
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { poll: GroupVotePoll };
-        onPollUpdated(data.poll);
-        setHasVoted(true);
+      const data = (await res.json()) as { poll?: GroupVotePoll; error?: string };
+      if (!res.ok || !data.poll) {
+        setError(data.error || 'Could not record vote.');
+        return;
       }
+      onPollUpdated(data.poll);
+      setHasVoted(true);
     } finally {
       setSubmitting(false);
     }
@@ -99,7 +110,7 @@ export const GroupVoteView: React.FC<Props> = ({
           className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs font-bold ${theme.surface} ${theme.border} cursor-pointer`}
         >
           {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-          {copied ? 'Vote Link Copied' : 'Copy Group Vote Link'}
+          {copied ? 'Vote Link Copied' : 'Copy Group Invite Link'}
         </button>
       </div>
 
@@ -108,19 +119,40 @@ export const GroupVoteView: React.FC<Props> = ({
           <div className="space-y-1">
             <div className="text-xs font-mono-tech uppercase tracking-wider text-[var(--wt-accent-text)] flex items-center gap-1.5">
               <Vote className="w-4 h-4" />
-              Live Group Vote · No Sign-In Needed
+              Group Trip Decision Maker · No Sign-In Required
             </div>
             <h1 className="font-editorial text-3xl sm:text-4xl">{poll.title}</h1>
             <p className={`text-sm ${theme.textMuted}`}>
-              Vote Yes / Maybe / No on each of the 3 options below. Whereto crowns the winner live.
+              Submit your budget, preferred date, and Yes / Maybe / No votes. Whereto calculates group compatibility live.
             </p>
           </div>
 
-          <span className={`px-3 py-1.5 rounded-full border text-xs font-mono-tech font-bold flex items-center gap-1.5 ${theme.border}`}>
-            <Users className="w-3.5 h-3.5 text-[#E05A47]" />
-            {poll.votes.length} friend vote{poll.votes.length === 1 ? '' : 's'}
-          </span>
+          <div className="flex flex-col items-end gap-1.5">
+            <span className={`px-3 py-1.5 rounded-full border text-xs font-mono-tech font-bold flex items-center gap-1.5 ${theme.border}`}>
+              <Users className="w-3.5 h-3.5 text-[#E05A47]" />
+              {poll.votes.length} vote{poll.votes.length === 1 ? '' : 's'}
+            </span>
+            {poll.expiresAt && (
+              <span className={`text-[11px] font-mono-tech flex items-center gap-1 ${theme.textMuted}`}>
+                <Clock className="w-3 h-3" />
+                Expires {new Date(poll.expiresAt).toLocaleDateString()}
+              </span>
+            )}
+          </div>
         </div>
+
+        {poll.groupCompatibilitySummary && (
+          <div className={`p-3.5 rounded-2xl border text-xs font-medium flex items-center gap-2 ${theme.border} ${theme.accentSoft}`}>
+            <Sparkles className="w-4 h-4 shrink-0" />
+            {poll.groupCompatibilitySummary}
+          </div>
+        )}
+
+        {error && (
+          <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-500 font-semibold">
+            {error}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {poll.options.map((opt) => {
@@ -148,7 +180,7 @@ export const GroupVoteView: React.FC<Props> = ({
                         {isWinner && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E05A47] text-white text-[11px] font-bold">
                             <Crown className="w-3 h-3" />
-                            Leading Pick
+                            Group Winner
                           </span>
                         )}
                         <span className="inline-flex items-center gap-1 text-xs font-bold">
@@ -165,7 +197,6 @@ export const GroupVoteView: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {/* Yes / Maybe / No Buttons */}
                   <div className="flex items-center gap-1.5 shrink-0">
                     {(['yes', 'maybe', 'no'] as VoteChoice[]).map((ch) => {
                       const active = current === ch;
@@ -191,7 +222,6 @@ export const GroupVoteView: React.FC<Props> = ({
                   </div>
                 </div>
 
-                {/* Live Tally Bar */}
                 <div className="flex items-center gap-4 text-xs font-mono-tech pt-1">
                   <span className="text-emerald-600 font-bold">Yes: {opt.yes}</span>
                   <span className="text-amber-600 font-bold">Maybe: {opt.maybe}</span>
@@ -201,35 +231,59 @@ export const GroupVoteView: React.FC<Props> = ({
             );
           })}
 
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
             <input
               value={voterName}
               onChange={(e) => setVoterName(e.target.value)}
-              placeholder="Your name (optional, no sign-in)"
-              className={`flex-1 px-4 py-2.5 rounded-full border text-sm bg-transparent ${theme.border}`}
+              placeholder="Your name"
+              className={`px-4 py-2.5 rounded-full border text-sm bg-transparent ${theme.border}`}
             />
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-6 py-2.5 rounded-full bg-[#E05A47] hover:bg-[#c94836] text-white font-bold text-sm cursor-pointer disabled:opacity-50"
-            >
-              {submitting ? 'Submitting...' : hasVoted ? 'Vote Again / Update' : 'Submit Vote'}
-            </button>
+            <div className={`flex items-center gap-2 px-4 py-2.5 rounded-full border text-sm ${theme.border}`}>
+              <Wallet className="w-4 h-4 text-[#E05A47] shrink-0" />
+              <input
+                type="number"
+                value={budgetMax}
+                onChange={(e) => setBudgetMax(e.target.value)}
+                placeholder="Max budget"
+                aria-label="Your max budget"
+                className="w-full bg-transparent outline-none"
+              />
+            </div>
+            <div className={`flex items-center gap-2 px-4 py-2.5 rounded-full border text-sm ${theme.border}`}>
+              <Calendar className="w-4 h-4 text-[#E05A47] shrink-0" />
+              <input
+                type="date"
+                value={preferredDate}
+                onChange={(e) => setPreferredDate(e.target.value)}
+                aria-label="Preferred date"
+                className="w-full bg-transparent outline-none"
+              />
+            </div>
           </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3 rounded-full bg-[#E05A47] hover:bg-[#c94836] text-white font-bold text-sm cursor-pointer disabled:opacity-50"
+          >
+            {submitting ? 'Submitting...' : hasVoted ? 'Submit Updated Vote & Budget' : 'Submit Group Vote'}
+          </button>
         </form>
 
-        {poll.votes.length > 0 && (
+        {(poll.participants?.length || poll.votes.length) > 0 && (
           <div className={`pt-4 border-t space-y-2 ${theme.border}`}>
             <div className="text-xs font-mono-tech uppercase tracking-wider font-semibold">
-              Recent Votes
+              Participants & Budgets
             </div>
             <div className="flex flex-wrap gap-2">
-              {poll.votes.slice(-8).map((v) => (
+              {poll.votes.slice(-10).map((v) => (
                 <span
                   key={v.id}
                   className={`px-3 py-1 rounded-full border text-xs ${theme.border}`}
                 >
-                  {v.voterName} voted
+                  {v.voterName}
+                  {v.budgetMax ? ` · cap ${poll.options[0]?.place.currencySymbol || '₹'}${v.budgetMax}` : ''}
+                  {v.preferredDate ? ` · ${v.preferredDate}` : ''}
                 </span>
               ))}
             </div>

@@ -10,6 +10,7 @@ import {
 } from '../shared/types';
 import { addDiscoveredPlaces, getStore, saveStore } from './store';
 import { pickPhoto } from './photoLibrary';
+import { getReliableWeather } from './weatherService';
 
 const AUTO_DISCOVERY_FEED: Omit<Place, 'discoveredAt'>[] = [
   {
@@ -217,72 +218,12 @@ const AUTO_DISCOVERY_FEED: Omit<Place, 'discoveredAt'>[] = [
   },
 ];
 
-function mapWmoToCondition(code: number, windKph: number, isDay: boolean): { condition: WeatherCondition; label: string } {
-  if ([51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99].includes(code)) {
-    return { condition: 'rainy', label: 'Rainy / Drizzle' };
-  }
-  if ([71, 73, 75, 77, 85, 86].includes(code)) {
-    return { condition: 'chilly', label: 'Crisp & Chilly' };
-  }
-  if ([1, 2, 3, 45, 48].includes(code)) {
-    return windKph > 16
-      ? { condition: 'breezy', label: 'Breezy & Cloudy' }
-      : { condition: 'cloudy', label: 'Soft Overcast' };
-  }
-  if (!isDay) {
-    return windKph > 14
-      ? { condition: 'breezy', label: 'Breezy Night' }
-      : { condition: 'chilly', label: 'Clear Evening' };
-  }
-  const hour = new Date().getHours();
-  if (hour >= 16 && hour <= 19) {
-    return { condition: 'golden', label: 'Golden Hour' };
-  }
-  if (windKph > 16) {
-    return { condition: 'breezy', label: 'Breezy & Clear' };
-  }
-  return { condition: 'sunny', label: 'Sunlit & Clear' };
-}
-
-export async function fetchLiveWeather(lat: number, lng: number): Promise<LiveWeather> {
-  try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,wind_speed_10m,is_day`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error('Weather API failed');
-    const data = (await res.json()) as {
-      current?: {
-        temperature_2m: number;
-        weather_code: number;
-        wind_speed_10m: number;
-        is_day: number;
-      };
-    };
-    if (!data.current) throw new Error('No current weather');
-    const isDay = data.current.is_day === 1;
-    const mapped = mapWmoToCondition(data.current.weather_code, data.current.wind_speed_10m, isDay);
-    return {
-      tempC: Math.round(data.current.temperature_2m),
-      condition: mapped.condition,
-      label: mapped.label,
-      windKph: Math.round(data.current.wind_speed_10m),
-      isDay,
-      source: 'open-meteo',
-      updatedAt: new Date().toISOString(),
-    };
-  } catch {
-    return {
-      tempC: 24,
-      condition: 'golden',
-      label: 'Golden Breeze (Live Fallback)',
-      windKph: 11,
-      isDay: true,
-      source: 'simulated',
-      updatedAt: new Date().toISOString(),
-    };
-  }
+export async function fetchLiveWeather(
+  lat: number,
+  lng: number,
+  forceRefresh = false
+): Promise<LiveWeather> {
+  return getReliableWeather(lat, lng, forceRefresh);
 }
 
 function inferCurrency(country: string): { currency: string; symbol: string } {
