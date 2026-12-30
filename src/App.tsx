@@ -80,6 +80,7 @@ import { InfoPagesView } from './components/InfoPagesView';
 import { WhereToLogo } from './components/WhereToLogo';
 import { AnimatedCityBackground } from './components/AnimatedCityBackground';
 import { StyleMyDayPage } from './components/StyleMyDayPage';
+import { WelcomeFeatureShortcut, WelcomeLandingPage } from './components/WelcomeLandingPage';
 import { fetchOpenMeteoDirect } from './utils/clientWeather';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
@@ -131,11 +132,13 @@ const QUICK_ORIGIN_OPTIONS: Array<{ label: string; lat: number; lng: number }> =
 ];
 
 export function App() {
-  const [showIntro, setShowIntro] = useState<boolean>(() => {
+  const [showWelcome, setShowWelcome] = useState<boolean>(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('outing') || params.get('vote')) return false;
-    return !sessionStorage.getItem('whereto_intro_seen');
+    if (params.get('outing') || params.get('vote') || params.get('city')) return false;
+    if (localStorage.getItem('whereto_auth_token')) return false;
+    return !sessionStorage.getItem('whereto_entered_app');
   });
+  const [showIntro, setShowIntro] = useState<boolean>(false);
 
   const [colorMode, setColorMode] = useState<'light' | 'dark'>('light');
   const [viewMode, setViewMode] = useState<'list' | 'live' | 'map' | 'galaxy'>('list');
@@ -755,6 +758,70 @@ export function App() {
     (category !== 'any' ? 1 : 0) +
     (minRating > 3.0 ? 1 : 0);
 
+  const enterMainApp = (targetCitySlug: string, shortcut?: WelcomeFeatureShortcut) => {
+    sessionStorage.setItem('whereto_entered_app', '1');
+    setCitySlug(targetCitySlug);
+    setShowWelcome(false);
+    if (shortcut === 'hidden-gems') {
+      setHiddenGemsOnly(true);
+      setViewMode('list');
+    } else if (shortcut === 'evening') {
+      setEveningModalOpen(true);
+    } else if (shortcut === 'cafes') {
+      setCategory('cafe');
+      setViewMode('list');
+    } else if (shortcut === 'budget') {
+      setBudgetTier('pocket');
+      setViewMode('list');
+    } else if (shortcut === 'style') {
+      setStylePageOpen(true);
+    } else if (shortcut === 'mood') {
+      setMood('cozy');
+      setViewMode('list');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  if (showWelcome) {
+    return (
+      <>
+        <WelcomeLandingPage
+          cities={cities}
+          colorMode={colorMode}
+          onSignUp={(slug) => {
+            enterMainApp(slug);
+            setAuthInitialMode('signup');
+            setAuthModalOpen(true);
+          }}
+          onSignIn={(slug) => {
+            enterMainApp(slug);
+            setAuthInitialMode('login');
+            setAuthModalOpen(true);
+          }}
+          onExploreGuest={(slug, shortcut) => enterMainApp(slug, shortcut)}
+        />
+        <AuthModal
+          isOpen={authModalOpen}
+          user={user}
+          cities={cities}
+          savedPlaces={[]}
+          theme={theme}
+          initialMode={authInitialMode}
+          authToken={authToken}
+          onClose={() => setAuthModalOpen(false)}
+          onAuthSuccess={handleAuthSuccess}
+          onUserUpdated={(u) => setUser(u)}
+          onLogout={handleLogout}
+          onSelectSavedPlace={openPlaceWithTracking}
+          onOpenDashboard={() => {
+            setDashboardTab('journey');
+            setDashboardOpen(true);
+          }}
+        />
+      </>
+    );
+  }
+
   return (
     <div
       className={`relative min-h-screen pb-24 md:pb-10 transition-colors duration-500 ${theme.textPrimary}`}
@@ -880,11 +947,12 @@ export function App() {
             <button
               type="button"
               onClick={() => {
-                sessionStorage.removeItem('whereto_intro_seen');
-                setShowIntro(true);
+                sessionStorage.removeItem('whereto_entered_app');
+                setShowWelcome(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              aria-label="Replay intro"
-              title="Replay intro"
+              aria-label="Open Welcome Page"
+              title="Back to Welcome Page"
               className={`p-2.5 rounded-full border ${theme.border} hover:opacity-80 cursor-pointer`}
             >
               <Play className="w-3.5 h-3.5" />
