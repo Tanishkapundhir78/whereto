@@ -176,3 +176,65 @@
 .leaflet-tooltip-top:before {
   border-top-color: rgba(11, 16, 32, 0.94) !important;
 }
+
+/* Vibrant GPU-composited city atmosphere animations */
+@keyframes wtBgDrift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(2.5%, -2%, 0) scale(1.06); }
+}
+
+@keyframes wtOrbFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(28px, -24px, 0) scale(1.08); }
+}
+
+@keyframes wtOrbFloatRev {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-26px, 22px, 0) scale(0.95); }
+}
+
+@keyframes wtSnowFall {
+  0% { transform: translate3d(0, -10px, 0); opacity: 0; }
+  12% { opacity: 0.78; }
+  88% { opacity: 0.55; }
+  100% { transform: translate3d(26px, 105vh, 0); opacity: 0; }
+}
+
+@keyframes wtRainFall {
+  0% { transform: translate3d(0, -40px, 0); opacity: 0; }
+  20% { opacity: 0.65; }
+  100% { transform: translate3d(-22px, 105vh, 0); opacity: 0; }
+}
+
+.wt-bg-drift {
+  animation: wtBgDrift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.wt-orb-float-slow {
+  animation: wtOrbFloat 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.wt-orb-float-rev {
+  animation: wtOrbFloatRev 17s ease-in-out infinite;
+  will-change: transform;
+}
+
+.wt-snow-fall {
+  animation: wtSnowFall 11s linear infinite;
+}
+
+.wt-rain-fall {
+  animation: wtRainFall 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wt-bg-drift,
+  .wt-orb-float-slow,
+  .wt-orb-float-rev,
+  .wt-snow-fall,
+  .wt-rain-fall {
+    animation: none !important;
+  }
+}

@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowUp, Check, Copy } from 'lucide-react';
 import { CityMeta } from '../../shared/types';
 import { CityThemeConfig } from '../themes/cityThemes';
+import { WhereToLogo } from './WhereToLogo';
 
 export type FooterInfoPage = 'about' | 'contact' | 'privacy' | 'terms';
 
@@ -81,17 +82,7 @@ export const Footer: React.FC<Props> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
         {/* Column 1: About WhereTo */}
         <div className="space-y-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-white/15 border border-white/25 flex items-center justify-center">
-              <span
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: theme.atmosphere.footerAccentHex }}
-              />
-            </div>
-            <span className="font-editorial text-2xl tracking-tight">
-              WhereTo<span style={{ color: theme.atmosphere.footerAccentHex }}>.</span>
-            </span>
-          </div>
+          <WhereToLogo tone="dark" variant="compact" />
           <p className="text-xs leading-relaxed text-white/80">
             WhereTo helps you decide where to go, eat, and unwind right now—matching verified
             3.0★+ destinations to your location, live weather, mood, budget, and time window.

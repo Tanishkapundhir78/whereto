@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { CityMeta, MoodTag, PublicUser, ScoredPlace } from '../../shared/types';
 import { CityThemeConfig } from '../themes/cityThemes';
+import { WhereToLogo } from './WhereToLogo';
 
 interface Props {
   isOpen: boolean;
@@ -249,10 +250,7 @@ export const AuthModal: React.FC<Props> = ({
       >
         <div className="flex items-start justify-between">
           <div>
-            <div className="text-xs font-mono-tech uppercase tracking-wider text-[var(--wt-accent-text)] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              {user ? 'Whereto Account' : 'WhereTo 2.0 Identity'}
-            </div>
+            <WhereToLogo variant="compact" tone={theme.isDark ? 'dark' : 'light'} className="mb-1.5" />
             <h2 className="font-editorial text-3xl mt-1">
               {user
                 ? `Hey, ${user.name}`

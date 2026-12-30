@@ -77,6 +77,9 @@ import { WhereToLiveSection } from './components/WhereToLiveSection';
 import { WeatherWidget } from './components/WeatherWidget';
 import { Footer, FooterInfoPage } from './components/Footer';
 import { InfoPagesView } from './components/InfoPagesView';
+import { WhereToLogo } from './components/WhereToLogo';
+import { AnimatedCityBackground } from './components/AnimatedCityBackground';
+import { StyleMyDayPage } from './components/StyleMyDayPage';
 import { fetchOpenMeteoDirect } from './utils/clientWeather';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
@@ -143,6 +146,7 @@ export function App() {
     return params.get('city') || localStorage.getItem('whereto_selected_city') || 'jaipur';
   });
   const [infoPage, setInfoPage] = useState<FooterInfoPage | null>(null);
+  const [stylePageOpen, setStylePageOpen] = useState<boolean>(false);
   const [places, setPlaces] = useState<ScoredPlace[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState<boolean>(true);
   const [initialBooting, setInitialBooting] = useState<boolean>(true);
@@ -753,9 +757,14 @@ export function App() {
 
   return (
     <div
-      className={`min-h-screen pb-24 md:pb-10 transition-all duration-300 ${theme.pageBg} ${theme.textPrimary}`}
-      style={{ backgroundImage: 'var(--wt-atmosphere-overlay)' }}
+      className={`relative min-h-screen pb-24 md:pb-10 transition-colors duration-500 ${theme.textPrimary}`}
     >
+      <AnimatedCityBackground
+        atmosphere={theme.atmosphere}
+        colorMode={colorMode}
+        weather={weather}
+      />
+      <div className="relative z-10">
       <GalaxyIntro isOpen={showIntro} onComplete={() => setShowIntro(false)} />
 
       {toastMessage && (
@@ -776,22 +785,77 @@ export function App() {
             onClick={() => {
               setSharedOutingView(null);
               setGroupVoteView(null);
+              setInfoPage(null);
+              setStylePageOpen(false);
+              setViewMode('list');
               window.history.replaceState({}, '', '/');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="flex items-center gap-2.5 text-left cursor-pointer"
+            className="flex items-center gap-2 text-left cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-full bg-[#0B1020] border border-[#FAF5ED]/20 flex items-center justify-center">
-              <span className="w-3 h-3 rounded-full bg-[#E05A47]" />
-            </div>
-            <div>
-              <div className="font-editorial text-2xl leading-none tracking-tight">
-                Whereto<span className="text-[#E05A47]">.</span>
-              </div>
-              <div className={`text-xs ${theme.textMuted}`}>
-                {currentCity.name}, {currentCity.region}
-              </div>
-            </div>
+            <WhereToLogo tone={colorMode === 'dark' ? 'dark' : 'light'} />
           </button>
+
+          <nav aria-label="Primary" className="hidden lg:flex items-center gap-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                setInfoPage(null);
+                setStylePageOpen(false);
+                setViewMode('list');
+              }}
+              className={`px-3 py-1.5 rounded-full cursor-pointer transition ${
+                !infoPage && !stylePageOpen && viewMode === 'list'
+                  ? 'bg-[#26354A] text-[#FAF9F6]'
+                  : 'hover:bg-black/5'
+              }`}
+            >
+              Explore
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setInfoPage(null);
+                setStylePageOpen(false);
+                setViewMode('live');
+              }}
+              className={`px-3 py-1.5 rounded-full cursor-pointer transition ${
+                !infoPage && !stylePageOpen && viewMode === 'live'
+                  ? 'bg-[#26354A] text-[#FAF9F6]'
+                  : 'hover:bg-black/5'
+              }`}
+            >
+              Live
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setInfoPage(null);
+                setStylePageOpen(false);
+                setViewMode('map');
+              }}
+              className={`px-3 py-1.5 rounded-full cursor-pointer transition ${
+                !infoPage && !stylePageOpen && viewMode === 'map'
+                  ? 'bg-[#26354A] text-[#FAF9F6]'
+                  : 'hover:bg-black/5'
+              }`}
+            >
+              Map
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setInfoPage(null);
+                setStylePageOpen(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`px-3 py-1.5 rounded-full cursor-pointer transition ${
+                stylePageOpen ? 'bg-[#26354A] text-[#FAF9F6]' : 'hover:bg-black/5'
+              }`}
+            >
+              Style My Day
+            </button>
+          </nav>
 
           <div className="flex items-center gap-2 flex-1 max-w-md justify-center">
             <select
@@ -928,6 +992,44 @@ export function App() {
             Fetching live Open-Meteo weather and 3.0★+ spots for {currentCity.name}.
           </p>
         </main>
+      ) : stylePageOpen ? (
+        <>
+          <StyleMyDayPage
+            city={currentCity}
+            weather={weather}
+            liveWeather={liveWeather}
+            theme={theme}
+          />
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+            <Footer
+              city={currentCity}
+              theme={theme}
+              shareableSiteUrl={shareableSiteUrl}
+              siteLinkCopied={siteLinkCopied}
+              onCopySiteLink={handleCopySiteLink}
+              onAction={(action) => {
+                setStylePageOpen(false);
+                if (action === 'about' || action === 'contact' || action === 'privacy' || action === 'terms') {
+                  setInfoPage(action);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else if (action === 'support') {
+                  setSupportTab('faq');
+                  setSupportModalOpen(true);
+                } else if (action === 'map') {
+                  setViewMode('map');
+                } else if (action === 'plan-evening') {
+                  setEveningModalOpen(true);
+                } else if (action === 'surprise') {
+                  handleSurpriseMe();
+                } else if (action === 'group') {
+                  handleStartQuickGroupVote();
+                } else if (action === 'outfit') {
+                  setStylePageOpen(true);
+                }
+              }}
+            />
+          </div>
+        </>
       ) : infoPage ? (
         <>
           <InfoPagesView
@@ -1596,8 +1698,9 @@ export function App() {
                   setDashboardTab(action === 'saved' ? 'saved' : action === 'profile' ? 'profile' : 'journey');
                   setDashboardOpen(true);
                 }
-              } else if (action === 'outfit' && places[0]) {
-                openPlaceWithTracking(places[0]);
+              } else if (action === 'outfit') {
+                setStylePageOpen(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
               }
             }}
           />
@@ -1854,6 +1957,7 @@ export function App() {
         theme={theme}
         onClose={() => setSupportModalOpen(false)}
       />
+      </div>
     </div>
   );
 }

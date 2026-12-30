@@ -38,6 +38,7 @@ import {
 import { GEO_DIRECTORY } from './geoDirectory';
 import { getAuthenticatedUser, registerAuthRoutes } from './routes/authRoutes';
 import { registerExperienceRoutes } from './routes/experienceRoutes';
+import { isEmailDeliveryConfigured, sendTransactionalEmail } from './services/emailService';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
@@ -639,7 +640,7 @@ app.post('/api/places/local-submit', actionLimiter, (req, res) => {
 });
 
 // ================= CONTACT US & FEEDBACK HUB =================
-app.post('/api/support/contact', actionLimiter, (req, res) => {
+app.post('/api/support/contact', actionLimiter, async (req, res) => {
   const store = getStore();
   const { name, email, topic, message } = req.body as {
     name?: string;
@@ -647,7 +648,8 @@ app.post('/api/support/contact', actionLimiter, (req, res) => {
     topic?: ContactMessage['topic'];
     message?: string;
   };
-  if (!name?.trim() || !email?.includes('@') || !message?.trim()) {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  if (!name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || !message?.trim()) {
     res.status(400).json({ error: 'Name, valid email, and message are required.' });
     return;
   }
@@ -655,7 +657,7 @@ app.post('/api/support/contact', actionLimiter, (req, res) => {
   const entry: ContactMessage = {
     id: `WT-${Date.now().toString(36).toUpperCase()}`,
     name: name.trim().slice(0, 60),
-    email: email.trim().toLowerCase().slice(0, 90),
+    email: cleanEmail.slice(0, 90),
     topic: topic || 'general',
     message: message.trim().slice(0, 800),
     createdAt: new Date().toISOString(),
@@ -664,7 +666,34 @@ app.post('/api/support/contact', actionLimiter, (req, res) => {
   store.contactMessages.unshift(entry);
   saveStore(store);
 
-  res.json({ ticket: entry });
+  let acknowledgementEmailSent = false;
+  let adminNotified = false;
+  if (isEmailDeliveryConfigured()) {
+    const ack = await sendTransactionalEmail({
+      to: entry.email,
+      subject: `We received your WhereTo message (${entry.id})`,
+      text: `Hi ${entry.name},\n\nThanks for reaching out to WhereTo! Your ticket ID is ${entry.id}.\n\nMessage summary:\n${entry.message}`,
+      html: `<p>Hi <strong>${entry.name}</strong>,</p><p>Thanks for contacting <strong>WhereTo</strong>! Reference ticket: <code>${entry.id}</code>.</p><blockquote>${entry.message}</blockquote>`,
+    });
+    acknowledgementEmailSent = ack.sent;
+
+    const adminEmail = process.env.ADMIN_EMAIL?.trim();
+    if (adminEmail) {
+      const adm = await sendTransactionalEmail({
+        to: adminEmail,
+        subject: `[WhereTo Contact] ${entry.topic} (${entry.id})`,
+        text: `From: ${entry.name} <${entry.email}>\nTopic: ${entry.topic}\n\n${entry.message}`,
+        html: `<p><strong>From:</strong> ${entry.name} (${entry.email})</p><p><strong>Topic:</strong> ${entry.topic}</p><p>${entry.message}</p>`,
+      });
+      adminNotified = adm.sent;
+    }
+  }
+
+  res.json({
+    ticket: entry,
+    acknowledgementEmailSent,
+    adminNotified,
+  });
 });
 
 app.get('/api/support/feedback', (_req, res) => {
