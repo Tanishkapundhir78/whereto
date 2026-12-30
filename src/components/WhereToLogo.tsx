@@ -7,17 +7,17 @@ interface LogoProps {
 }
 
 /**
- * Distinctive WhereTo brand mark:
- * A sleek rounded location pin enclosing a compass-inspired journey "W" pathway.
+ * Abstract geometric WhereTo brand mark:
+ * Interlocking diamond-compass & flowing horizon "W" pathway (no generic pin).
  */
 export const WhereToLogo: React.FC<LogoProps> = ({
   variant = 'primary',
   tone = 'light',
   className = '',
 }) => {
-  const textColor = tone === 'dark' ? '#FAF9F6' : '#1F2B3D';
-  const subDotColor = tone === 'dark' ? '#F6EDC9' : '#E05A47';
-  const size = variant === 'compact' ? 32 : variant === 'icon' ? 36 : 38;
+  const textColor = tone === 'dark' ? '#FAF9F6' : '#182232';
+  const dotColor = tone === 'dark' ? '#F6EDC9' : '#E05A47';
+  const size = variant === 'compact' ? 32 : variant === 'icon' ? 38 : 42;
 
   const mark = (
     <svg
@@ -27,33 +27,38 @@ export const WhereToLogo: React.FC<LogoProps> = ({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="WhereTo logo icon"
-      className="shrink-0 drop-shadow-sm"
+      aria-label="WhereTo compass pathway mark"
+      className="shrink-0"
     >
       <defs>
-        <linearGradient id="wtLogoGrad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#E05A47" />
-          <stop offset="52%" stopColor="#D4577A" />
-          <stop offset="100%" stopColor="#6D5BD0" />
+        <linearGradient id="wtPrismGrad" x1="4" y1="8" x2="60" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FF7A59" />
+          <stop offset="48%" stopColor="#D64C86" />
+          <stop offset="100%" stopColor="#5B5CE6" />
         </linearGradient>
       </defs>
-      {/* Pin + Compass Silhouette */}
-      <path
-        d="M32 4C18.745 4 8 14.55 8 27.56C8 43.3 27.7 57.9 30.8 60.1C31.52 60.62 32.48 60.62 33.2 60.1C36.3 57.9 56 43.3 56 27.56C56 14.55 45.255 4 32 4Z"
-        fill="url(#wtLogoGrad)"
+      {/* Rotated compass-prism rounded square */}
+      <rect
+        x="10"
+        y="10"
+        width="44"
+        height="44"
+        rx="14"
+        fill="url(#wtPrismGrad)"
       />
-      {/* Inner compass ring */}
-      <circle cx="32" cy="27" r="15.5" fill="rgba(250,249,246,0.14)" stroke="rgba(250,249,246,0.45)" strokeWidth="1.5" />
-      {/* Stylized "W" pathway */}
+      {/* Abstract sweeping W / journey pathway ribbon */}
       <path
-        d="M19.5 22L24.5 34.5L32 23.5L39.5 34.5L44.5 22"
+        d="M17.5 23.5L24.5 41L32 27.5L39.5 41L46.5 23.5"
         stroke="#FAF9F6"
-        strokeWidth="3.8"
+        strokeWidth="4.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {/* North star compass dot */}
-      <circle cx="32" cy="17" r="2.6" fill="#F6EDC9" />
+      {/* Horizon star / spark above the center peak */}
+      <path
+        d="M32 14.5L33.7 18.3L37.5 20L33.7 21.7L32 25.5L30.3 21.7L26.5 20L30.3 18.3L32 14.5Z"
+        fill="#F6EDC9"
+      />
     </svg>
   );
 
@@ -66,12 +71,12 @@ export const WhereToLogo: React.FC<LogoProps> = ({
       {mark}
       <span
         className={`font-editorial leading-none tracking-tight ${
-          variant === 'compact' ? 'text-xl' : 'text-2xl sm:text-[1.7rem]'
+          variant === 'compact' ? 'text-2xl' : 'text-[1.85rem] sm:text-[2.1rem]'
         }`}
         style={{ color: textColor }}
       >
         WhereTo
-        <span style={{ color: subDotColor }}>.</span>
+        <span style={{ color: dotColor }}>.</span>
       </span>
     </span>
   );
