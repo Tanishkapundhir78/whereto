@@ -51,7 +51,7 @@ import {
   VibeEngineResponse,
   WeatherCondition,
 } from '../shared/types';
-import { buildUnifiedTheme } from './themes/cityThemes';
+import { applyCityAtmosphereToDom, buildUnifiedTheme } from './themes/cityThemes';
 import { PlaceCard } from './components/PlaceCard';
 import { PlaceDetailDrawer } from './components/PlaceDetailDrawer';
 import { SurpriseMeModal } from './components/SurpriseMeModal';
@@ -75,6 +75,8 @@ import { WhatIfModal } from './components/WhatIfModal';
 import { AdventureModal } from './components/AdventureModal';
 import { WhereToLiveSection } from './components/WhereToLiveSection';
 import { WeatherWidget } from './components/WeatherWidget';
+import { Footer, FooterInfoPage } from './components/Footer';
+import { InfoPagesView } from './components/InfoPagesView';
 import { fetchOpenMeteoDirect } from './utils/clientWeather';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
@@ -138,8 +140,9 @@ export function App() {
   const [geoStates, setGeoStates] = useState<GeoStateRegion[]>([]);
   const [citySlug, setCitySlug] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('city') || 'jaipur';
+    return params.get('city') || localStorage.getItem('whereto_selected_city') || 'jaipur';
   });
+  const [infoPage, setInfoPage] = useState<FooterInfoPage | null>(null);
   const [places, setPlaces] = useState<ScoredPlace[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState<boolean>(true);
   const [initialBooting, setInitialBooting] = useState<boolean>(true);
@@ -212,6 +215,10 @@ export function App() {
     document.documentElement.setAttribute('data-theme', colorMode);
   }, [colorMode]);
 
+  useEffect(() => {
+    localStorage.setItem('whereto_selected_city', citySlug);
+  }, [citySlug]);
+
   const currentCity: CityMeta = useMemo(() => {
     return (
       cities.find((c) => c.slug === citySlug) || {
@@ -241,6 +248,10 @@ export function App() {
       ),
     [currentCity.name, currentCity.region, currentCity.themeKey, colorMode, weather]
   );
+
+  useEffect(() => {
+    applyCityAtmosphereToDom(theme.atmosphere, colorMode, weather);
+  }, [theme.atmosphere, colorMode, weather]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -741,7 +752,10 @@ export function App() {
     (minRating > 3.0 ? 1 : 0);
 
   return (
-    <div className={`min-h-screen pb-24 md:pb-10 transition-colors duration-200 ${theme.pageBg} ${theme.textPrimary}`}>
+    <div
+      className={`min-h-screen pb-24 md:pb-10 transition-all duration-300 ${theme.pageBg} ${theme.textPrimary}`}
+      style={{ backgroundImage: 'var(--wt-atmosphere-overlay)' }}
+    >
       <GalaxyIntro isOpen={showIntro} onComplete={() => setShowIntro(false)} />
 
       {toastMessage && (
@@ -914,6 +928,70 @@ export function App() {
             Fetching live Open-Meteo weather and 3.0★+ spots for {currentCity.name}.
           </p>
         </main>
+      ) : infoPage ? (
+        <>
+          <InfoPagesView
+            page={infoPage}
+            user={user}
+            theme={theme}
+            onBack={() => {
+              setInfoPage(null);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNavigate={(nextPage) => {
+              setInfoPage(nextPage);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+            <Footer
+              city={currentCity}
+              theme={theme}
+              shareableSiteUrl={shareableSiteUrl}
+              siteLinkCopied={siteLinkCopied}
+              onCopySiteLink={handleCopySiteLink}
+              onAction={(action) => {
+                if (action === 'about' || action === 'contact' || action === 'privacy' || action === 'terms') {
+                  setInfoPage(action);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else if (action === 'support') {
+                  setSupportTab('faq');
+                  setSupportModalOpen(true);
+                } else if (action === 'explore') {
+                  setInfoPage(null);
+                  setViewMode('list');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else if (action === 'hidden-gems') {
+                  setInfoPage(null);
+                  setHiddenGemsOnly(true);
+                  setViewMode('list');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else if (action === 'plan-evening') {
+                  setEveningModalOpen(true);
+                } else if (action === 'surprise') {
+                  handleSurpriseMe();
+                } else if (action === 'map') {
+                  setInfoPage(null);
+                  setViewMode('map');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else if (action === 'group') {
+                  handleStartQuickGroupVote();
+                } else if (action === 'saved' || action === 'trips' || action === 'profile') {
+                  if (!user) {
+                    setAuthInitialMode('signup');
+                    setAuthModalOpen(true);
+                  } else {
+                    setDashboardTab(action === 'saved' ? 'saved' : action === 'profile' ? 'profile' : 'journey');
+                    setDashboardOpen(true);
+                  }
+                } else if (action === 'outfit' && places[0]) {
+                  setInfoPage(null);
+                  openPlaceWithTracking(places[0]);
+                }
+              }}
+            />
+          </div>
+        </>
       ) : groupVoteView ? (
         <main>
           <GroupVoteView
@@ -1480,101 +1558,49 @@ export function App() {
             </section>
           )}
 
-          <footer
-            className="rounded-[var(--wt-radius-panel)] border p-6 space-y-5 text-[#FAF9F6] shadow-md"
-            style={{ backgroundColor: '#26354A', borderColor: 'rgba(250,249,246,0.14)' }}
-          >
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div>
-                <div className="font-editorial text-2xl">
-                  WhereTo<span className="text-[#F6EDC9]">.</span>
-                </div>
-                <p className="text-sm text-[#DCEAF5]">
-                  Send this {currentCity.name} view or start a live group decision poll.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                <input
-                  readOnly
-                  value={shareableSiteUrl}
-                  aria-label="Shareable site URL"
-                  className="flex-1 md:w-64 px-3.5 py-2 rounded-full border border-white/25 text-xs font-mono-tech bg-white/10 text-[#FAF9F6]"
-                />
-                <button
-                  type="button"
-                  onClick={handleCopySiteLink}
-                  className="px-4 py-2 rounded-full bg-[#C97860] hover:bg-[#b4644d] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  {siteLinkCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {siteLinkCopied ? 'Copied' : 'Copy Link'}
-                </button>
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSupportTab('contact');
-                    setSupportModalOpen(true);
-                  }}
-                  className="px-3.5 py-1.5 rounded-full border border-white/25 font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
-                >
-                  <Mail className="w-3.5 h-3.5 text-[#F6EDC9]" />
-                  Contact Us
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSupportTab('feedback');
-                    setSupportModalOpen(true);
-                  }}
-                  className="px-3.5 py-1.5 rounded-full border border-white/25 font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
-                >
-                  <MessageSquareHeart className="w-3.5 h-3.5 text-[#F2DDE3]" />
-                  Feedback
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSupportTab('faq');
-                    setSupportModalOpen(true);
-                  }}
-                  className="px-3.5 py-1.5 rounded-full border border-white/25 font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-[#DCEBDD]" />
-                  FAQ & Pledge
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {user ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDashboardTab('journey');
-                      setDashboardOpen(true);
-                    }}
-                    className="font-semibold text-[var(--wt-accent-text)] underline underline-offset-4 cursor-pointer"
-                  >
-                    Open Memory Map & Dashboard
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthInitialMode('signup');
-                      setAuthModalOpen(true);
-                    }}
-                    className="font-semibold text-[var(--wt-accent-text)] underline underline-offset-4 cursor-pointer"
-                  >
-                    Create Free Explorer Account
-                  </button>
-                )}
-              </div>
-            </div>
-          </footer>
+          <Footer
+            city={currentCity}
+            theme={theme}
+            shareableSiteUrl={shareableSiteUrl}
+            siteLinkCopied={siteLinkCopied}
+            onCopySiteLink={handleCopySiteLink}
+            onAction={(action) => {
+              if (action === 'about' || action === 'contact' || action === 'privacy' || action === 'terms') {
+                setInfoPage(action);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } else if (action === 'support') {
+                setSupportTab('faq');
+                setSupportModalOpen(true);
+              } else if (action === 'explore') {
+                setViewMode('list');
+                setHiddenGemsOnly(false);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } else if (action === 'hidden-gems') {
+                setHiddenGemsOnly(true);
+                setViewMode('list');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } else if (action === 'plan-evening') {
+                setEveningModalOpen(true);
+              } else if (action === 'surprise') {
+                handleSurpriseMe();
+              } else if (action === 'map') {
+                setViewMode('map');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } else if (action === 'group') {
+                handleStartQuickGroupVote();
+              } else if (action === 'saved' || action === 'trips' || action === 'profile') {
+                if (!user) {
+                  setAuthInitialMode('signup');
+                  setAuthModalOpen(true);
+                } else {
+                  setDashboardTab(action === 'saved' ? 'saved' : action === 'profile' ? 'profile' : 'journey');
+                  setDashboardOpen(true);
+                }
+              } else if (action === 'outfit' && places[0]) {
+                openPlaceWithTracking(places[0]);
+              }
+            }}
+          />
         </main>
       )}
 
@@ -1637,6 +1663,7 @@ export function App() {
       <PlaceDetailDrawer
         place={selectedPlace}
         weather={weather}
+        originCoords={userCoords || { lat: currentCity.lat, lng: currentCity.lng }}
         authToken={authToken}
         theme={theme}
         isSelectedForOuting={

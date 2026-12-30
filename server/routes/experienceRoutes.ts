@@ -645,6 +645,55 @@ export function registerExperienceRoutes(
     res.json({ submission: sub });
   });
 
+  // Live road distance & drive-time proxy using public OSRM routing API (never fakes road distance)
+  app.get('/api/directions', async (req, res) => {
+    const fromLat = Number(req.query.fromLat);
+    const fromLng = Number(req.query.fromLng);
+    const toLat = Number(req.query.toLat);
+    const toLng = Number(req.query.toLng);
+    if (
+      !Number.isFinite(fromLat) ||
+      !Number.isFinite(fromLng) ||
+      !Number.isFinite(toLat) ||
+      !Number.isFinite(toLng)
+    ) {
+      res.status(400).json({ error: 'Valid origin and destination coordinates are required.' });
+      return;
+    }
+
+    const straightKm = haversineKm(fromLat, fromLng, toLat, toLng);
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=false`;
+      const osrmRes = await fetch(url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!osrmRes.ok) throw new Error(`OSRM HTTP ${osrmRes.status}`);
+      const data = (await osrmRes.json()) as {
+        routes?: Array<{ distance: number; duration: number }>;
+      };
+      const route = data.routes?.[0];
+      if (!route) throw new Error('No road route returned');
+      res.json({
+        available: true,
+        type: 'road',
+        roadDistanceKm: Math.round((route.distance / 1000) * 10) / 10,
+        durationMinutes: Math.max(1, Math.round(route.duration / 60)),
+        straightLineKm: straightKm,
+        provider: 'osrm',
+      });
+    } catch {
+      res.json({
+        available: false,
+        type: 'straight-line',
+        straightLineKm: straightKm,
+        roadDistanceKm: null,
+        durationMinutes: null,
+        provider: 'haversine',
+      });
+    }
+  });
+
   // Stage 8: "WhereTo Live" contextual around-me-right-now radar
   app.get('/api/live-radar', async (req, res) => {
     const store = getStore();

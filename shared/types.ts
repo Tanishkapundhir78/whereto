@@ -116,6 +116,8 @@ export interface ScoredPlace extends Place {
   summaryReason: string;
   matchReasons: string[];
   distanceKm: number;
+  distanceType?: 'straight-line' | 'road';
+  distanceDisplayText?: string;
   travelTimeText: string;
   distanceFromLabel: string;
   isOpenNowLikely: boolean;

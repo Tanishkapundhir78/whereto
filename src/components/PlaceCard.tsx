@@ -213,10 +213,15 @@ export const PlaceCard: React.FC<Props> = ({
               {place.name}
             </h3>
             <p className={`text-xs mt-0.5 flex items-center gap-1 ${theme.textMuted}`}>
-              <MapPin className="w-3.5 h-3.5 text-[#E05A47] shrink-0" />
+              <MapPin className="w-3.5 h-3.5 text-[#C97860] shrink-0" />
               <span className="truncate">{place.neighborhood}</span>
               <span>·</span>
-              <span className="shrink-0 font-mono-tech">{place.distanceKm} km</span>
+              <span
+                className="shrink-0 font-mono-tech"
+                title="Straight-line Haversine distance from your selected origin"
+              >
+                {place.distanceDisplayText || `${place.distanceKm} km away`} (straight-line)
+              </span>
             </p>
           </div>
 

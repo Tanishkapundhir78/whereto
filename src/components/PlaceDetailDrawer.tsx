@@ -36,6 +36,7 @@ import { getCategoryIcon } from './PlaceCard';
 interface Props {
   place: ScoredPlace | null;
   weather: WeatherCondition;
+  originCoords: { lat: number; lng: number } | null;
   authToken: string | null;
   theme: CityThemeConfig;
   isSelectedForOuting: boolean;
@@ -72,6 +73,7 @@ const CROWD_LABELS: Record<CrowdLevel, { text: string; tone: string }> = {
 export const PlaceDetailDrawer: React.FC<Props> = ({
   place,
   weather,
+  originCoords,
   authToken,
   theme,
   isSelectedForOuting,
@@ -92,6 +94,12 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
   const [crowdMsg, setCrowdMsg] = useState<string | null>(null);
   const [planB, setPlanB] = useState<PlanBResponse | null>(null);
   const [reviews, setReviews] = useState<PlaceReview[]>([]);
+  const [roadRoute, setRoadRoute] = useState<{
+    available: boolean;
+    roadDistanceKm: number | null;
+    durationMinutes: number | null;
+    straightLineKm: number;
+  } | null>(null);
 
   // Memory Map record form
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -127,7 +135,17 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setReviews(d.reviews || []))
       .catch(() => {});
-  }, [place?.id, weather]);
+
+    setRoadRoute(null);
+    if (originCoords) {
+      fetch(
+        `/api/directions?fromLat=${originCoords.lat}&fromLng=${originCoords.lng}&toLat=${place.lat}&toLng=${place.lng}`
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setRoadRoute(d))
+        .catch(() => {});
+    }
+  }, [place?.id, weather, originCoords?.lat, originCoords?.lng]);
 
   useEffect(() => {
     if (!place) return;
@@ -280,9 +298,19 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
 
           <div className="absolute bottom-4 left-5 right-5 text-[#FAF5ED]">
             <h2 className="font-editorial text-3xl sm:text-4xl leading-none">{place.name}</h2>
-            <p className="text-sm text-white/90 flex items-center gap-1.5 mt-2">
+            <p className="text-sm text-white/90 flex flex-wrap items-center gap-1.5 mt-2">
               <MapPin className="w-4 h-4 text-[#E05A47]" />
-              {place.neighborhood}, {place.city} · {place.distanceKm} km ({place.travelTimeText})
+              <span>{place.neighborhood}, {place.city}</span>
+              <span>·</span>
+              {roadRoute?.available && roadRoute.roadDistanceKm !== null ? (
+                <span className="font-mono-tech text-xs bg-black/50 px-2 py-0.5 rounded-full">
+                  {roadRoute.roadDistanceKm} km by road (~{roadRoute.durationMinutes} min drive)
+                </span>
+              ) : (
+                <span className="font-mono-tech text-xs">
+                  {place.distanceDisplayText || `${place.distanceKm} km away`} (straight-line)
+                </span>
+              )}
             </p>
           </div>
         </div>

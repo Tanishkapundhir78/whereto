@@ -68,30 +68,38 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  const straightKm = R * c;
-  const roadMultiplier = straightKm <= 120 ? 1.38 : 1.22;
-  return Math.round(straightKm * roadMultiplier * 10) / 10;
+  // True straight-line great-circle distance (never disguised as road distance)
+  return Math.round(R * c * 100) / 100;
+}
+
+export function formatDistanceLabel(distanceKm: number): string {
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) return 'Distance unavailable';
+  if (distanceKm < 1) {
+    return `${Math.max(50, Math.round(distanceKm * 1000))} m away`;
+  }
+  return `${distanceKm.toFixed(1)} km away`;
 }
 
 export function formatTravelTime(distanceKm: number, mode: TravelMode = 'cab'): string {
-  if (mode === 'walk' || distanceKm <= 1.1) {
-    return `~${Math.max(3, Math.round(distanceKm * 12))} min walk`;
+  // Explicitly marked straight-line estimate when live routing data isn't attached
+  if (mode === 'walk' || distanceKm <= 1.0) {
+    return `~${Math.max(2, Math.round(distanceKm * 14))} min est. walk (straight-line)`;
   }
   if (mode === 'bike') {
-    return `~${Math.max(4, Math.round(distanceKm * 2.1))} min ride`;
+    return `~${Math.max(4, Math.round(distanceKm * 2.6))} min est. ride`;
   }
   if (mode === 'transit') {
-    return `~${Math.max(6, Math.round(distanceKm * 3.1))} min transit`;
+    return `~${Math.max(6, Math.round(distanceKm * 3.8))} min est. transit`;
   }
   if (distanceKm <= 35) {
-    return `~${Math.max(5, Math.round(distanceKm * 2.5))} min drive`;
+    return `~${Math.max(5, Math.round(distanceKm * 3.0))} min est. drive`;
   }
   if (distanceKm <= 220) {
-    const hrs = (distanceKm / 50).toFixed(1);
-    return `~${hrs} hr road trip`;
+    const hrs = (distanceKm / 45).toFixed(1);
+    return `~${hrs} hr est. road trip`;
   }
   const flightHrs = Math.max(1, Math.round(distanceKm / 680) + 1);
-  return `~${flightHrs} hr flight`;
+  return `~${flightHrs} hr est. flight`;
 }
 
 export function inferPlaceEnvironment(place: Place): EnvironmentPref {
@@ -414,6 +422,8 @@ export function scoreAndFilterPlaces(
       summaryReason,
       matchReasons: reasons.slice(0, 4),
       distanceKm,
+      distanceType: 'straight-line',
+      distanceDisplayText: formatDistanceLabel(distanceKm),
       travelTimeText: formatTravelTime(distanceKm),
       distanceFromLabel,
       isOpenNowLikely,
