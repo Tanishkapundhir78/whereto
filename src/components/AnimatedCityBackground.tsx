@@ -30,6 +30,19 @@ export const AnimatedCityBackground: React.FC<Props> = ({
         backgroundColor: isDark ? atmosphere.pageBgDarkHex : atmosphere.pageBgHex,
       }}
     >
+      {/* City-specific full-screen destination photograph carried across the entire app */}
+      {atmosphere.heroPhoto && (
+        <img
+          key={atmosphere.heroPhoto}
+          src={atmosphere.heroPhoto}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover scale-105 wt-bg-drift transition-opacity duration-700"
+          style={{ opacity: isDark ? 0.24 : 0.22 }}
+          loading="eager"
+          decoding="async"
+        />
+      )}
+
       {/* Slowly moving gradient mesh backdrop */}
       <div
         className="absolute -inset-[20%] wt-bg-drift opacity-90 transition-all duration-700"

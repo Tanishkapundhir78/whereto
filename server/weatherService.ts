@@ -5,6 +5,12 @@ import {
   WeatherCondition,
   WeatherIntelligenceAdvice,
 } from '../shared/types';
+import {
+  classifySolarPeriod,
+  getLocalTimeForTimezone,
+  inferTimezoneForCoords,
+  parseIsoHour,
+} from './utils/timeService';
 
 interface CacheRecord {
   data: LiveWeather;
@@ -50,13 +56,6 @@ function mapWmoToCondition(
   return { condition: 'sunny', label: 'Sunlit & Clear' };
 }
 
-function parseIsoHour(isoStr: string | undefined | null): number | null {
-  if (!isoStr) return null;
-  const match = isoStr.match(/T(\d{2}):(\d{2})/);
-  if (!match) return null;
-  return Number(match[1]) + Number(match[2]) / 60;
-}
-
 function buildWeatherIntelligence(
   tempC: number,
   feelsLikeC: number,
@@ -66,10 +65,11 @@ function buildWeatherIntelligence(
   sunriseIso: string | null,
   sunsetIso: string | null
 ): WeatherIntelligenceAdvice {
-  const localHour = parseIsoHour(localTimeIso) ?? 15;
+  const localHour = parseIsoHour(localTimeIso) ?? getLocalTimeForTimezone('Asia/Kolkata').decimalHour;
+  const sunriseHour = parseIsoHour(sunriseIso);
   const sunsetHour = parseIsoHour(sunsetIso);
-  const sunsetWindowActive =
-    sunsetHour !== null && localHour >= sunsetHour - 1.5 && localHour <= sunsetHour + 0.35;
+  const solar = classifySolarPeriod(localHour, sunriseHour, sunsetHour);
+  const sunsetWindowActive = solar.sunsetApproaching;
 
   const rainAlert = condition === 'rainy' || rainProbability >= 45;
   const heatAlert = tempC >= 34 || feelsLikeC >= 36;
@@ -85,7 +85,7 @@ function buildWeatherIntelligence(
       pleasantOutdoor: false,
     };
   }
-  if (heatAlert) {
+  if (heatAlert && solar.isDaylight) {
     return {
       banner: `High heat alert (${Math.round(feelsLikeC)}°C feels like) — shaded courtyards & air-conditioned indoor spots moved up.`,
       recommendedEnvironment: 'indoor',
@@ -95,14 +95,44 @@ function buildWeatherIntelligence(
       pleasantOutdoor: false,
     };
   }
-  if (sunsetWindowActive) {
+  if (solar.period === 'sunset-approaching' || solar.period === 'sunset') {
     return {
-      banner: `Sunset approaching (${sunsetIso?.slice(11, 16) || 'golden hour'}) — scenic rooftops & viewpoints boosted right now.`,
+      banner: `Sunset ${solar.period === 'sunset' ? 'now' : 'approaching'} (${sunsetIso?.slice(11, 16) || 'golden hour'}) — scenic rooftops & viewpoints boosted right now.`,
       recommendedEnvironment: 'outdoor',
       sunsetWindowActive: true,
       rainAlert: false,
       heatAlert: false,
       pleasantOutdoor: true,
+    };
+  }
+  if (solar.period === 'late-night') {
+    return {
+      banner: `Late night (${localTimeIso?.slice(11, 16) || ''}) · ${Math.round(tempC)}°C — late-night eateries, lounges & night spots prioritized.`,
+      recommendedEnvironment: 'indoor',
+      sunsetWindowActive: false,
+      rainAlert: false,
+      heatAlert: false,
+      pleasantOutdoor: false,
+    };
+  }
+  if (solar.period === 'night') {
+    return {
+      banner: `Night (${localTimeIso?.slice(11, 16) || ''}) · ${Math.round(tempC)}°C — dinner spots, warm cafés & lively evening lounges prioritized.`,
+      recommendedEnvironment: 'mixed',
+      sunsetWindowActive: false,
+      rainAlert: false,
+      heatAlert: false,
+      pleasantOutdoor: false,
+    };
+  }
+  if (solar.period === 'evening') {
+    return {
+      banner: `Evening (${localTimeIso?.slice(11, 16) || ''}) · ${Math.round(tempC)}°C — post-sunset terraces, cafés & hangout spots prioritized.`,
+      recommendedEnvironment: 'mixed',
+      sunsetWindowActive: false,
+      rainAlert: false,
+      heatAlert: false,
+      pleasantOutdoor: pleasantOutdoor,
     };
   }
   if (pleasantOutdoor) {
@@ -115,9 +145,9 @@ function buildWeatherIntelligence(
       pleasantOutdoor: true,
     };
   }
-  if (sunriseIso && localHour < 8) {
+  if (solar.period === 'early-morning' || solar.period === 'morning') {
     return {
-      banner: `Early crisp morning (${Math.round(tempC)}°C) — sunrise viewpoints & warm breakfast spots prioritized.`,
+      banner: `Crisp morning (${Math.round(tempC)}°C) — sunrise viewpoints, coffee roasteries & breakfast spots prioritized.`,
       recommendedEnvironment: 'mixed',
       sunsetWindowActive: false,
       rainAlert: false,
@@ -126,7 +156,7 @@ function buildWeatherIntelligence(
     };
   }
   return {
-    banner: `Cool ${Math.round(tempC)}°C evening air — warm lounges, roasteries & cozy indoor-outdoor kitchens ranked top.`,
+    banner: `Cool ${Math.round(tempC)}°C weather — warm cafés, roasteries & cozy indoor-outdoor kitchens ranked top.`,
     recommendedEnvironment: 'mixed',
     sunsetWindowActive: false,
     rainAlert: false,
@@ -460,6 +490,13 @@ async function fetchFromWttr(lat: number, lng: number): Promise<LiveWeather> {
   });
 
   const currentRainProb = hourly[0]?.rainProbability ?? daily[0]?.rainProbabilityMax ?? 0;
+  const tz = inferTimezoneForCoords(lat, lng);
+  const localClock = getLocalTimeForTimezone(tz);
+  const isDay = classifySolarPeriod(
+    localClock.decimalHour,
+    parseIsoHour(sunriseIso),
+    parseIsoHour(sunsetIso)
+  ).isDaylight;
 
   return {
     available: true,
@@ -470,11 +507,11 @@ async function fetchFromWttr(lat: number, lng: number): Promise<LiveWeather> {
     rainProbability: currentRainProb,
     condition,
     label,
-    isDay: true,
+    isDay,
     sunrise: sunriseIso,
     sunset: sunsetIso,
-    timezone: 'Local',
-    localTimeIso: new Date().toISOString().slice(0, 16),
+    timezone: tz,
+    localTimeIso: localClock.localIso,
     hourly,
     daily,
     intelligence: buildWeatherIntelligence(
@@ -482,7 +519,7 @@ async function fetchFromWttr(lat: number, lng: number): Promise<LiveWeather> {
       feelsLikeC,
       condition,
       currentRainProb,
-      new Date().toISOString().slice(0, 16),
+      localClock.localIso,
       sunriseIso,
       sunsetIso
     ),

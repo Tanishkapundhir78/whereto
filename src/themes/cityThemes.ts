@@ -10,6 +10,7 @@ export type LayoutArchitecture =
 
 export interface CityAtmosphere {
   themeName: string;
+  heroPhoto: string;
   pageBgHex: string;
   pageBgDarkHex: string;
   overlayGradient: string;
@@ -54,6 +55,7 @@ export interface CityThemeConfig {
 const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   jaipur: {
     themeName: 'Royal Heritage',
+    heroPhoto: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#FAF0F2',
     pageBgDarkHex: '#211320',
     overlayGradient:
@@ -71,6 +73,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   },
   udaipur: {
     themeName: 'Lakeside Elegance',
+    heroPhoto: 'https://images.unsplash.com/photo-1571586474585-eb06b013a79d?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#EAF6F9',
     pageBgDarkHex: '#10212B',
     overlayGradient:
@@ -88,6 +91,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   },
   mumbai: {
     themeName: 'Coastal Urban',
+    heroPhoto: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#EEF2FC',
     pageBgDarkHex: '#10182E',
     overlayGradient:
@@ -105,6 +109,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   },
   'new-delhi': {
     themeName: 'Heritage Meets Modern',
+    heroPhoto: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#F7EFEF',
     pageBgDarkHex: '#241418',
     overlayGradient:
@@ -122,6 +127,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   },
   goa: {
     themeName: 'Tropical Coastal',
+    heroPhoto: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#EBF9F7',
     pageBgDarkHex: '#0F2526',
     overlayGradient:
@@ -139,6 +145,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   },
   manali: {
     themeName: 'Mountain Escape',
+    heroPhoto: 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#EEF5FB',
     pageBgDarkHex: '#102026',
     overlayGradient:
@@ -156,6 +163,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   },
   bengaluru: {
     themeName: 'Green Urban',
+    heroPhoto: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#ECF7F2',
     pageBgDarkHex: '#10221C',
     overlayGradient:
@@ -173,6 +181,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   },
   tokyo: {
     themeName: 'Neon Atelier',
+    heroPhoto: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#F3EEFC',
     pageBgDarkHex: '#15122A',
     overlayGradient:
@@ -190,6 +199,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
   },
   paris: {
     themeName: 'Editorial Atelier',
+    heroPhoto: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1800&q=85',
     pageBgHex: '#F8F0F4',
     pageBgDarkHex: '#221622',
     overlayGradient:
@@ -209,6 +219,7 @@ const CITY_ATMOSPHERES: Record<string, CityAtmosphere> = {
 
 const DEFAULT_ATMOSPHERE: CityAtmosphere = {
   themeName: 'Vibrant Editorial',
+  heroPhoto: 'https://images.unsplash.com/photo-1524492412937-b28074a5d7da?auto=format&fit=crop&w=1800&q=85',
   pageBgHex: '#F3F2FA',
   pageBgDarkHex: '#13192B',
   overlayGradient:
