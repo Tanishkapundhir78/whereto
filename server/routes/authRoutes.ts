@@ -9,6 +9,7 @@ import {
   UserPreferences,
 } from '../../shared/types';
 import { getPlaceById, getStore, saveStore } from '../store';
+import { isEmailDeliveryConfigured, sendTransactionalEmail } from '../services/emailService';
 
 export function toPublicUser(user: UserAccount): PublicUser {
   const {
@@ -77,11 +78,11 @@ export function registerAuthRoutes(
     res.json({
       googleOAuthEnabled: Boolean(googleClientId),
       googleClientId,
-      emailDeliveryConfigured: Boolean(process.env.SMTP_HOST || process.env.RESEND_API_KEY),
+      emailDeliveryConfigured: isEmailDeliveryConfigured(),
     });
   });
 
-  app.post('/api/auth/signup', authLimiter, (req, res) => {
+  app.post('/api/auth/signup', authLimiter, async (req, res) => {
     const store = getStore();
     const {
       name,
@@ -165,14 +166,27 @@ export function registerAuthRoutes(
     store.users[user.id] = user;
     const token = createSessionForUser(user.id);
 
-    const emailConfigured = Boolean(process.env.SMTP_HOST || process.env.RESEND_API_KEY);
+    const emailConfigured = isEmailDeliveryConfigured();
+    let emailSent = false;
+    if (emailConfigured) {
+      const delivery = await sendTransactionalEmail({
+        to: user.email,
+        subject: 'Verify your WhereTo account',
+        text: `Welcome to WhereTo, ${user.name}! Your 6-digit verification code is: ${verificationCode}`,
+        html: `<p>Welcome to <strong>WhereTo</strong>, ${user.name}!</p><p>Your 6-digit verification code is:</p><h2 style="letter-spacing:4px">${verificationCode}</h2>`,
+      });
+      emailSent = delivery.sent;
+      if (!delivery.sent) {
+        console.warn('[EmailService] Verification email failed:', delivery.error);
+      }
+    }
+
     res.json({
       token,
       user: toPublicUser(user),
       verificationRequired: true,
-      emailSent: emailConfigured,
-      // When no external email provider env vars exist, return dev verification note instead of claiming an email was sent
-      verificationPreviewCode: emailConfigured ? undefined : verificationCode,
+      emailSent,
+      verificationPreviewCode: emailSent ? undefined : verificationCode,
     });
   });
 
@@ -222,7 +236,7 @@ export function registerAuthRoutes(
     res.json({ token, user: toPublicUser(user) });
   });
 
-  app.post('/api/auth/forgot-password', authLimiter, (req, res) => {
+  app.post('/api/auth/forgot-password', authLimiter, async (req, res) => {
     const store = getStore();
     const { email } = req.body as { email?: string };
     const cleanEmail = (email || '').trim().toLowerCase();
@@ -232,7 +246,7 @@ export function registerAuthRoutes(
     }
 
     const user = Object.values(store.users).find((u) => u.email.toLowerCase() === cleanEmail);
-    const emailConfigured = Boolean(process.env.SMTP_HOST || process.env.RESEND_API_KEY);
+    const emailConfigured = isEmailDeliveryConfigured();
     if (!user) {
       // Do not leak email enumeration while keeping response honest
       res.json({
@@ -248,13 +262,27 @@ export function registerAuthRoutes(
     user.resetExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     saveStore(store);
 
+    let emailSent = false;
+    if (emailConfigured) {
+      const delivery = await sendTransactionalEmail({
+        to: user.email,
+        subject: 'Reset your WhereTo password',
+        text: `Use this single-use token within 15 minutes to reset your WhereTo password: ${rawToken}`,
+        html: `<p>Use this single-use token within <strong>15 minutes</strong> to reset your WhereTo password:</p><p><code>${rawToken}</code></p>`,
+      });
+      emailSent = delivery.sent;
+      if (!delivery.sent) {
+        console.warn('[EmailService] Password reset email failed:', delivery.error);
+      }
+    }
+
     res.json({
       ok: true,
-      emailSent: emailConfigured,
-      message: emailConfigured
+      emailSent,
+      message: emailSent
         ? 'Password reset token dispatched to your inbox.'
-        : 'SMTP not configured on server — use the single-use reset token below (valid 15 mins).',
-      resetTokenPreview: emailConfigured ? undefined : rawToken,
+        : 'Email delivery not configured (or failed) — use the single-use reset token below (valid 15 mins).',
+      resetTokenPreview: emailSent ? undefined : rawToken,
     });
   });
 
