@@ -74,6 +74,8 @@ import { DecisionAssistantModal } from './components/DecisionAssistantModal';
 import { WhatIfModal } from './components/WhatIfModal';
 import { AdventureModal } from './components/AdventureModal';
 import { WhereToLiveSection } from './components/WhereToLiveSection';
+import { WeatherWidget } from './components/WeatherWidget';
+import { fetchOpenMeteoDirect } from './utils/clientWeather';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
   const h = new Date().getHours();
@@ -190,6 +192,8 @@ export function App() {
   const [vibeEngine, setVibeEngine] = useState<VibeEngineResponse | null>(null);
   const [vibeEngineLoading, setVibeEngineLoading] = useState<boolean>(false);
   const [assistantOpen, setAssistantOpen] = useState<boolean>(false);
+  const [heroNlQuery, setHeroNlQuery] = useState<string>('');
+  const [assistantInitialQuery, setAssistantInitialQuery] = useState<string | undefined>(undefined);
   const [whatIfOpen, setWhatIfOpen] = useState<boolean>(false);
   const [adventureOpen, setAdventureOpen] = useState<boolean>(false);
   const [supportModalOpen, setSupportModalOpen] = useState<boolean>(false);
@@ -292,23 +296,51 @@ export function App() {
         if (forceRefresh) params.set('refresh', 'true');
         const res = await fetch(`/api/weather?${params.toString()}`);
         const data = (await res.json()) as { weather: LiveWeather };
-        if (!res.ok || !data.weather?.available) {
-          setLiveWeather(data.weather || null);
-          setWeatherError(
-            data.weather?.error || 'Live weather cannot currently be retrieved.'
-          );
+        if (res.ok && data.weather?.available) {
+          setLiveWeather(data.weather);
+          setWeather(data.weather.condition);
+          setWeatherOverridden(false);
           return;
         }
-        setLiveWeather(data.weather);
-        setWeather(data.weather.condition);
-        setWeatherOverridden(false);
+        // Fallback: query Open-Meteo directly from the user's browser (no API key, CORS enabled)
+        const targetCity = cities.find((c) => c.slug === slug);
+        const fbLat =
+          userCoords && originLabel === 'from your live GPS'
+            ? userCoords.lat
+            : targetCity?.lat ?? 26.9124;
+        const fbLng =
+          userCoords && originLabel === 'from your live GPS'
+            ? userCoords.lng
+            : targetCity?.lng ?? 75.7873;
+        const directWeather = await fetchOpenMeteoDirect(fbLat, fbLng);
+        if (directWeather) {
+          setLiveWeather(directWeather);
+          setWeather(directWeather.condition);
+          setWeatherOverridden(false);
+          return;
+        }
+        setLiveWeather(data.weather || null);
+        setWeatherError(
+          data.weather?.error || 'Live weather cannot currently be retrieved.'
+        );
       } catch {
-        setWeatherError('Unable to contact weather endpoint right now.');
+        const targetCity = cities.find((c) => c.slug === slug);
+        const directWeather = await fetchOpenMeteoDirect(
+          userCoords?.lat ?? targetCity?.lat ?? 26.9124,
+          userCoords?.lng ?? targetCity?.lng ?? 75.7873
+        );
+        if (directWeather) {
+          setLiveWeather(directWeather);
+          setWeather(directWeather.condition);
+          setWeatherOverridden(false);
+        } else {
+          setWeatherError('Unable to contact weather service right now.');
+        }
       } finally {
         setWeatherLoading(false);
       }
     },
-    [userCoords, originLabel]
+    [userCoords, originLabel, cities]
   );
 
   const fetchPlaces = useCallback(async () => {
@@ -908,194 +940,216 @@ export function App() {
         </main>
       ) : (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-          {/* Editorial Hero + Phase 3 Action Suite */}
-          <section className={`rounded-[var(--wt-radius-panel)] border p-6 sm:p-8 space-y-5 ${theme.surface} ${theme.border}`}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {weatherLoading && !liveWeather ? (
-                  <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-medium ${theme.border}`}>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E05A47]" />
-                    <span>Fetching live weather...</span>
-                  </span>
-                ) : weatherError || !liveWeather?.available ? (
+          {/* Refined Editorial Hero: "Your next experience starts here." */}
+          <section className={`rounded-[var(--wt-radius-panel)] border p-6 sm:p-8 space-y-6 ${theme.surface} ${theme.border}`}>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="text-xs font-mono-tech uppercase tracking-[0.16em] text-[var(--wt-accent-text)] font-bold">
+                  {currentCity.name}, {currentCity.region} · Real-Time Experience Discovery
+                </div>
+
+                <h1 className="font-editorial text-4xl sm:text-6xl leading-[1.01] tracking-tight">
+                  Your next experience <span className="text-[var(--wt-accent-text)] italic">starts here.</span>
+                </h1>
+
+                <p className={`text-sm sm:text-base max-w-xl ${theme.textMuted}`}>
+                  {currentCity.tagline} Every pick is 3.0★+ and ranked by live weather, timing, mood, distance, and budget.
+                </p>
+
+                {/* Interactive Natural-Language Search Bar */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const q = heroNlQuery.trim();
+                    if (!q) {
+                      setAssistantOpen(true);
+                      return;
+                    }
+                    setAssistantInitialQuery(q);
+                    setAssistantOpen(true);
+                    setHeroNlQuery('');
+                  }}
+                  className={`flex items-center gap-2 p-1.5 pl-4 rounded-full border shadow-sm transition focus-within:ring-2 focus-within:ring-[#E05A47]/40 ${theme.border} ${theme.surfaceElevated}`}
+                >
+                  <Search className="w-4 h-4 text-[#E05A47] shrink-0" />
+                  <input
+                    value={heroNlQuery}
+                    onChange={(e) => setHeroNlQuery(e.target.value)}
+                    placeholder={`Ask anything in ${currentCity.name} — e.g. “aesthetic cafés under ₹500”`}
+                    className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--wt-text-muted)]"
+                  />
                   <button
-                    type="button"
-                    onClick={() => fetchWeatherForCity(citySlug, true)}
-                    className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border border-rose-500/40 bg-rose-500/10 text-xs font-semibold cursor-pointer`}
+                    type="submit"
+                    className="px-5 py-2 rounded-full bg-[#E05A47] hover:bg-[#c94836] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition"
                   >
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-500" />
-                    <span>Live weather unavailable</span>
-                    <RefreshCw className="w-3 h-3" />
+                    <Bot className="w-4 h-4" />
+                    Ask WhereTo
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('live')}
-                    title="Click to open detailed hourly, sunset & 3-day weather intelligence"
-                    className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-medium cursor-pointer hover:border-[#E05A47] ${theme.border}`}
-                  >
-                    <Sun className="w-3.5 h-3.5 text-[#E05A47]" />
-                    <span className="font-mono-tech font-bold">{liveWeather.tempC}°C</span>
-                    <span>{liveWeather.label}</span>
-                    {typeof liveWeather.feelsLikeC === 'number' && (
-                      <span className={`hidden sm:inline ${theme.textMuted}`}>
-                        · Feels {liveWeather.feelsLikeC}°C
-                      </span>
-                    )}
-                    {isWeatherActuallyLive ? (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-mono-tech font-bold">
-                        LIVE {liveWeather.updatedAt ? new Date(liveWeather.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-                      </span>
-                    ) : (
-                      <span className={`text-[11px] ${theme.textMuted}`}>
-                        (Manual override)
-                      </span>
-                    )}
-                  </button>
-                )}
+                </form>
+
+                {/* Useful Clickable Example Search Chips */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    'Find aesthetic cafés under ₹500',
+                    'Romantic places for tonight',
+                    'Hidden gems near me',
+                    'Places to visit during sunset',
+                    'A comfortable place to spend two hours',
+                  ].map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      onClick={() => {
+                        setAssistantInitialQuery(example);
+                        setAssistantOpen(true);
+                      }}
+                      className={`px-3 py-1 rounded-full border text-xs font-medium cursor-pointer transition hover:border-[#E05A47] hover:text-[var(--wt-accent-text)] ${theme.border} ${theme.surfaceElevated}`}
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleUseGps}
-                  className={`px-3 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${theme.border}`}
-                >
-                  <LocateFixed className={`w-3.5 h-3.5 ${userCoords && originLabel === 'from your live GPS' ? 'text-emerald-500' : ''}`} />
-                  {userCoords ? originLabel.replace(/^from /, '') : 'Use GPS'}
-                </button>
+              {/* Right Column: Live Weather Widget + GPS/Origin + Primary Quick Actions */}
+              <div className="lg:col-span-5 space-y-3">
+                <WeatherWidget
+                  cityName={currentCity.name}
+                  liveWeather={liveWeather}
+                  loading={weatherLoading}
+                  error={weatherError}
+                  overridden={weatherOverridden}
+                  theme={theme}
+                  onRetry={() => fetchWeatherForCity(citySlug, true)}
+                  onOpenFullLive={() => setViewMode('live')}
+                />
 
-                <select
-                  aria-label="Distance starting city"
-                  value={originLabel}
-                  onChange={(e) => {
-                    manualOriginChosenRef.current = true;
-                    const chosen = QUICK_ORIGIN_OPTIONS.find(
-                      (o) => `from ${o.label}` === e.target.value
-                    );
-                    if (chosen) {
-                      setUserCoords({ lat: chosen.lat, lng: chosen.lng });
-                      setOriginLabel(`from ${chosen.label}`);
-                    } else {
-                      setUserCoords(null);
-                      setOriginLabel('');
-                    }
-                  }}
-                  className={`px-3 py-1.5 rounded-full border text-xs font-semibold bg-transparent cursor-pointer ${theme.border}`}
-                >
-                  <option value="" className="text-slate-900">
-                    From: {currentCity.name} Center
-                  </option>
-                  {originLabel === 'from your live GPS' && (
-                    <option value="from your live GPS" className="text-slate-900">
-                      From: Live GPS
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleUseGps}
+                    className={`flex-1 min-w-[130px] px-3 py-2 rounded-full border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
+                  >
+                    <LocateFixed className={`w-3.5 h-3.5 ${userCoords && originLabel === 'from your live GPS' ? 'text-emerald-500' : 'text-[#E05A47]'}`} />
+                    {userCoords ? originLabel.replace(/^from /, '') : 'Use Live GPS'}
+                  </button>
+
+                  <select
+                    aria-label="Distance starting city"
+                    value={originLabel}
+                    onChange={(e) => {
+                      manualOriginChosenRef.current = true;
+                      const chosen = QUICK_ORIGIN_OPTIONS.find(
+                        (o) => `from ${o.label}` === e.target.value
+                      );
+                      if (chosen) {
+                        setUserCoords({ lat: chosen.lat, lng: chosen.lng });
+                        setOriginLabel(`from ${chosen.label}`);
+                      } else {
+                        setUserCoords(null);
+                        setOriginLabel('');
+                      }
+                    }}
+                    className={`flex-1 min-w-[140px] px-3 py-2 rounded-full border text-xs font-semibold bg-transparent cursor-pointer ${theme.border}`}
+                  >
+                    <option value="" className="text-slate-900">
+                      From: {currentCity.name} Center
                     </option>
-                  )}
-                  {QUICK_ORIGIN_OPTIONS.map((o) => (
-                    <option key={o.label} value={`from ${o.label}`} className="text-slate-900">
-                      From: {o.label}
-                    </option>
-                  ))}
-                </select>
+                    {originLabel === 'from your live GPS' && (
+                      <option value="from your live GPS" className="text-slate-900">
+                        From: Live GPS
+                      </option>
+                    )}
+                    {QUICK_ORIGIN_OPTIONS.map((o) => (
+                      <option key={o.label} value={`from ${o.label}`} className="text-slate-900">
+                        From: {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Primary Hero Actions */}
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEveningModalOpen(true)}
+                    className="px-3 py-2.5 rounded-2xl bg-[#E05A47] hover:bg-[#c94836] text-white font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition"
+                  >
+                    <Clock className="w-4 h-4" />
+                    <span>Plan Evening</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSurpriseMe}
+                    className={`px-3 py-2.5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+                  >
+                    <Dices className="w-4 h-4 text-[#E05A47]" />
+                    <span>Surprise Me</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setVibePhotoOpen(true)}
+                    className={`px-3 py-2.5 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+                  >
+                    <Camera className="w-4 h-4 text-[#E05A47]" />
+                    <span>Vibe Photo</span>
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-              <div className="space-y-2 max-w-2xl">
-                <h1 className="font-editorial text-4xl sm:text-6xl leading-[1.02] tracking-tight">
-                  Where to go in <span className="text-[var(--wt-accent-text)] italic">{currentCity.name}</span> right now.
-                </h1>
-                <p className={`text-sm sm:text-base ${theme.textMuted}`}>
-                  {currentCity.tagline} Every pick is 3.0★+ and ranked by real weather, timing, mood, distance, and budget.
-                </p>
-              </div>
+            {/* Secondary Discovery Tools Strip (Clean & Scannable) */}
+            <div className={`pt-4 border-t flex flex-wrap items-center gap-2 ${theme.border}`}>
+              <button
+                type="button"
+                onClick={() => setAdventureOpen(true)}
+                className="px-3.5 py-1.5 rounded-full bg-[#0B1020] text-[#FAF5ED] hover:opacity-90 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5 text-[#E05A47]" />
+                Plan My Day / Adventure
+              </button>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAssistantOpen(true)}
-                  className="px-5 py-2.5 rounded-full bg-[#E05A47] hover:bg-[#c94836] text-white font-semibold text-sm flex items-center gap-2 shadow-sm cursor-pointer transition"
-                >
-                  <Bot className="w-4 h-4" />
-                  Ask Decision Assistant
-                </button>
+              <button
+                type="button"
+                onClick={() => setWhatIfOpen(true)}
+                className={`px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+              >
+                <FlaskConical className="w-3.5 h-3.5 text-amber-500" />
+                What If? Simulator
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setAdventureOpen(true)}
-                  className="px-4 py-2.5 rounded-full bg-[#0B1020] text-[#FAF5ED] hover:opacity-90 font-semibold text-sm flex items-center gap-2 shadow-sm cursor-pointer transition"
-                >
-                  <Compass className="w-4 h-4 text-[#E05A47]" />
-                  Create My Adventure
-                </button>
+              <button
+                type="button"
+                onClick={handleStartQuickGroupVote}
+                className={`px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:border-[#E05A47] ${theme.border} ${theme.surfaceElevated}`}
+              >
+                <Vote className="w-3.5 h-3.5 text-[#E05A47]" />
+                Group Trips & Vote
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setWhatIfOpen(true)}
-                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
-                >
-                  <FlaskConical className="w-4 h-4 text-amber-500" />
-                  What If?
-                </button>
+              <button
+                type="button"
+                onClick={() => setHiddenGemsOnly((v) => !v)}
+                className={`px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition ${
+                  hiddenGemsOnly
+                    ? 'bg-[#0B1020] text-[#FAF5ED] border-[#0B1020]'
+                    : `${theme.border} ${theme.surfaceElevated} hover:border-[#C026D3]`
+                }`}
+              >
+                <Gem className="w-3.5 h-3.5 text-[#C026D3]" />
+                Hidden Gems
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setEveningModalOpen(true)}
-                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
-                >
-                  <Clock className="w-4 h-4 text-[#E05A47]" />
-                  Plan Evening
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSurpriseMe}
-                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
-                >
-                  <Dices className="w-4 h-4 text-[#E05A47]" />
-                  Surprise Me
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setVibePhotoOpen(true)}
-                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
-                >
-                  <Camera className="w-4 h-4 text-[#E05A47]" />
-                  Vibe Photo
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleStartQuickGroupVote}
-                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
-                >
-                  <Vote className="w-4 h-4 text-[#E05A47]" />
-                  Group Trip Vote
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setHiddenGemsOnly((v) => !v)}
-                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer transition ${
-                    hiddenGemsOnly
-                      ? 'bg-[#0B1020] text-[#FAF5ED] border-[#0B1020]'
-                      : `${theme.border} ${theme.surfaceElevated}`
-                  }`}
-                >
-                  <Gem className="w-4 h-4 text-[#C026D3]" />
-                  Hidden Gems
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setLocalSubmitOpen(true)}
-                  className={`px-4 py-2.5 rounded-full border font-semibold text-sm flex items-center gap-2 cursor-pointer ${theme.border} ${theme.surfaceElevated}`}
-                >
-                  <BadgeCheck className="w-4 h-4 text-emerald-600" />
-                  Local Lens
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setLocalSubmitOpen(true)}
+                className={`px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:border-emerald-600 ${theme.border} ${theme.surfaceElevated}`}
+              >
+                <BadgeCheck className="w-3.5 h-3.5 text-emerald-600" />
+                Verify Local Spot
+              </button>
             </div>
           </section>
 
@@ -1376,6 +1430,8 @@ export function App() {
                   place={place}
                   theme={theme}
                   isHighlighted={highlightedPlaceId === place.id}
+                  isSaved={Boolean(user?.savedPlaceIds.includes(place.id))}
+                  onToggleSave={handleToggleSavePlace}
                   onOpenDetail={openPlaceWithTracking}
                 />
               ))}
@@ -1685,6 +1741,8 @@ export function App() {
         userCoords={userCoords}
         authToken={authToken}
         theme={theme}
+        initialQuery={assistantInitialQuery}
+        onInitialQueryConsumed={() => setAssistantInitialQuery(undefined)}
         onClose={() => setAssistantOpen(false)}
         onSelectPlace={openPlaceWithTracking}
       />

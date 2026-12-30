@@ -186,7 +186,7 @@ export interface LiveWeather {
   hourly: HourlyForecastPoint[];
   daily: DailyForecastPoint[];
   intelligence: WeatherIntelligenceAdvice;
-  source: 'open-meteo' | 'openweathermap' | 'unavailable';
+  source: 'open-meteo' | 'openweathermap' | 'wttr' | 'unavailable';
   updatedAt: string | null;
   cacheHit?: boolean;
   error?: string;

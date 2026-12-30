@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bot,
   Loader2,
@@ -23,6 +23,8 @@ interface Props {
   userCoords: { lat: number; lng: number } | null;
   authToken: string | null;
   theme: CityThemeConfig;
+  initialQuery?: string;
+  onInitialQueryConsumed?: () => void;
   onClose: () => void;
   onSelectPlace: (place: ScoredPlace) => void;
 }
@@ -58,6 +60,8 @@ export const DecisionAssistantModal: React.FC<Props> = ({
   userCoords,
   authToken,
   theme,
+  initialQuery,
+  onInitialQueryConsumed,
   onClose,
   onSelectPlace,
 }) => {
@@ -71,6 +75,13 @@ export const DecisionAssistantModal: React.FC<Props> = ({
       text: `Tell me your budget, mood, time window, or who you're with in ${city.name}. Every suggestion is pulled strictly from verified WhereTo places — never invented.`,
     },
   ]);
+
+  useEffect(() => {
+    if (isOpen && initialQuery?.trim()) {
+      sendQuery(initialQuery.trim());
+      onInitialQueryConsumed?.();
+    }
+  }, [isOpen, initialQuery]);
 
   if (!isOpen) return null;
 

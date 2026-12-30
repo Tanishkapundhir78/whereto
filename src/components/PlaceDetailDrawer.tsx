@@ -15,6 +15,7 @@ import {
   Navigation,
   Plus,
   ShieldAlert,
+  Shirt,
   Star,
   Users,
   UtensilsCrossed,
@@ -406,6 +407,25 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
               Don’t leave without ordering
             </div>
             <p className="text-sm font-semibold">{place.bestOrder}</p>
+          </div>
+
+          {/* Weather- & Vibe-Derived Outfit Recommendation */}
+          <div className={`p-4 rounded-2xl border space-y-1 ${theme.border} ${theme.surface}`}>
+            <div className="text-xs font-mono-tech uppercase tracking-wider flex items-center gap-1.5 font-semibold text-[var(--wt-accent-text)]">
+              <Shirt className="w-3.5 h-3.5" />
+              What to wear ({weather} · {place.inferredEnvironment})
+            </div>
+            <p className="text-sm">
+              {weather === 'rainy'
+                ? 'Quick-dry layers, compact umbrella, and closed-toe shoes suited for wet lanes.'
+                : weather === 'chilly'
+                  ? 'Light jacket, scarf, or cozy knitwear — evenings dip noticeably outdoors.'
+                  : weather === 'sunny' && place.inferredEnvironment === 'outdoor'
+                    ? 'Breathable cotton/linen, sunglasses, and comfortable walking sneakers.'
+                    : place.category === 'rooftop' || place.category === 'nightlife'
+                      ? 'Smart-casual evening wear with a light layer for terrace breeze.'
+                      : 'Relaxed smart-casuals — comfy enough for wandering nearby spots afterward.'}
+            </p>
           </div>
 
           {/* Crowd Intelligence */}

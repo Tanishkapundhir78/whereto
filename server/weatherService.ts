@@ -135,11 +135,17 @@ function buildWeatherIntelligence(
   };
 }
 
-async function fetchWithTimeout(url: string, timeoutMs = 5500): Promise<Response> {
+async function fetchWithTimeout(url: string, timeoutMs = 7000): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { signal: controller.signal });
+    return await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'WhereToWeatherService/2.0 (+https://whereto-1.onrender.com)',
+        Accept: 'application/json',
+      },
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -354,6 +360,138 @@ async function fetchFromOpenWeatherMap(lat: number, lng: number, apiKey: string)
   };
 }
 
+function mapWttrDescToCondition(desc: string, windKph: number): WeatherCondition {
+  const d = desc.toLowerCase();
+  if (/rain|drizzle|shower|storm|thunder/.test(d)) return 'rainy';
+  if (/snow|sleet|ice|frost|freezing/.test(d)) return 'chilly';
+  if (/cloud|overcast|mist|fog|haze/.test(d)) return windKph > 16 ? 'breezy' : 'cloudy';
+  if (windKph > 16) return 'breezy';
+  return 'sunny';
+}
+
+function parse12hTo24h(timeStr: string | undefined): string {
+  if (!timeStr) return '';
+  const m = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!m) return '';
+  let h = Number(m[1]);
+  const min = m[2];
+  const period = m[3].toUpperCase();
+  if (period === 'PM' && h < 12) h += 12;
+  if (period === 'AM' && h === 12) h = 0;
+  return `${String(h).padStart(2, '0')}:${min}`;
+}
+
+async function fetchFromWttr(lat: number, lng: number): Promise<LiveWeather> {
+  const url = `https://wttr.in/${lat.toFixed(4)},${lng.toFixed(4)}?format=j1`;
+  const res = await fetchWithTimeout(url, 7500);
+  if (!res.ok) throw new Error(`wttr.in HTTP ${res.status}`);
+
+  const data = (await res.json()) as {
+    current_condition?: Array<{
+      temp_C: string;
+      FeelsLikeC: string;
+      humidity: string;
+      windspeedKmph: string;
+      weatherCode: string;
+      weatherDesc?: Array<{ value: string }>;
+      localObsDateTime?: string;
+    }>;
+    weather?: Array<{
+      date: string;
+      mintempC: string;
+      maxtempC: string;
+      astronomy?: Array<{ sunrise: string; sunset: string }>;
+      hourly?: Array<{
+        time: string;
+        tempC: string;
+        chanceofrain: string;
+        weatherCode: string;
+        weatherDesc?: Array<{ value: string }>;
+      }>;
+    }>;
+  };
+
+  const cur = data.current_condition?.[0];
+  if (!cur) throw new Error('wttr.in missing current_condition');
+
+  const tempC = Math.round(Number(cur.temp_C));
+  const feelsLikeC = Math.round(Number(cur.FeelsLikeC));
+  const humidity = Math.round(Number(cur.humidity));
+  const windKph = Math.round(Number(cur.windspeedKmph));
+  const label = (cur.weatherDesc?.[0]?.value || 'Clear').trim();
+  const today = data.weather?.[0];
+  const sunrise24 = parse12hTo24h(today?.astronomy?.[0]?.sunrise);
+  const sunset24 = parse12hTo24h(today?.astronomy?.[0]?.sunset);
+  const todayDate = today?.date || new Date().toISOString().slice(0, 10);
+  const sunriseIso = sunrise24 ? `${todayDate}T${sunrise24}` : null;
+  const sunsetIso = sunset24 ? `${todayDate}T${sunset24}` : null;
+
+  const condition = mapWttrDescToCondition(label, windKph);
+  const hourly: HourlyForecastPoint[] = (today?.hourly || []).slice(0, 8).map((h) => {
+    const hourNum = Math.floor(Number(h.time || 0) / 100);
+    const hDesc = (h.weatherDesc?.[0]?.value || label).trim();
+    return {
+      time: `${todayDate}T${String(hourNum).padStart(2, '0')}:00`,
+      tempC: Math.round(Number(h.tempC)),
+      rainProbability: Math.round(Number(h.chanceofrain || 0)),
+      weatherCode: Number(h.weatherCode || 0),
+      condition: mapWttrDescToCondition(hDesc, windKph),
+    };
+  });
+
+  const daily: DailyForecastPoint[] = (data.weather || []).slice(0, 3).map((d) => {
+    const mid = d.hourly?.[4] || d.hourly?.[0];
+    const dDesc = (mid?.weatherDesc?.[0]?.value || label).trim();
+    const maxRain = Math.max(
+      0,
+      ...(d.hourly || []).map((h) => Math.round(Number(h.chanceofrain || 0)))
+    );
+    return {
+      date: d.date,
+      tempMinC: Math.round(Number(d.mintempC)),
+      tempMaxC: Math.round(Number(d.maxtempC)),
+      sunrise: parse12hTo24h(d.astronomy?.[0]?.sunrise) ? `${d.date}T${parse12hTo24h(d.astronomy?.[0]?.sunrise)}` : '',
+      sunset: parse12hTo24h(d.astronomy?.[0]?.sunset) ? `${d.date}T${parse12hTo24h(d.astronomy?.[0]?.sunset)}` : '',
+      rainProbabilityMax: maxRain,
+      weatherCode: Number(mid?.weatherCode || 0),
+      condition: mapWttrDescToCondition(dDesc, windKph),
+      label: dDesc,
+    };
+  });
+
+  const currentRainProb = hourly[0]?.rainProbability ?? daily[0]?.rainProbabilityMax ?? 0;
+
+  return {
+    available: true,
+    tempC,
+    feelsLikeC,
+    humidity,
+    windKph,
+    rainProbability: currentRainProb,
+    condition,
+    label,
+    isDay: true,
+    sunrise: sunriseIso,
+    sunset: sunsetIso,
+    timezone: 'Local',
+    localTimeIso: new Date().toISOString().slice(0, 16),
+    hourly,
+    daily,
+    intelligence: buildWeatherIntelligence(
+      tempC,
+      feelsLikeC,
+      condition,
+      currentRainProb,
+      new Date().toISOString().slice(0, 16),
+      sunriseIso,
+      sunsetIso
+    ),
+    source: 'wttr',
+    updatedAt: new Date().toISOString(),
+    cacheHit: false,
+  };
+}
+
 export async function getReliableWeather(
   lat: number,
   lng: number,
@@ -425,6 +563,18 @@ export async function getReliableWeather(
     } catch (err) {
       console.warn('[WeatherService] OpenWeatherMap failed:', err instanceof Error ? err.message : err);
     }
+  }
+
+  // Tertiary provider: wttr.in (free, key-less fallback when Open-Meteo blocks shared cloud IPs)
+  try {
+    const live = await fetchFromWttr(lat, lng);
+    weatherCache.set(cacheKey, {
+      data: live,
+      expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+    });
+    return live;
+  } catch (err) {
+    console.warn('[WeatherService] wttr.in failed:', err instanceof Error ? err.message : err);
   }
 
   // Never fabricate fake weather values

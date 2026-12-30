@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  Bookmark,
   BookOpen,
+  CloudSun,
   Coffee,
   Compass,
   Gem,
@@ -19,6 +22,8 @@ interface Props {
   place: ScoredPlace;
   theme: CityThemeConfig;
   isHighlighted?: boolean;
+  isSaved?: boolean;
+  onToggleSave?: (place: ScoredPlace) => void;
   onOpenDetail: (place: ScoredPlace) => void;
 }
 
@@ -47,6 +52,8 @@ export const PlaceCard: React.FC<Props> = ({
   place,
   theme,
   isHighlighted = false,
+  isSaved = false,
+  onToggleSave,
   onOpenDetail,
 }) => {
   const src = place.imageUrl || place.photoUrl || '';
@@ -75,90 +82,134 @@ export const PlaceCard: React.FC<Props> = ({
           onOpenDetail(place);
         }
       }}
-      className={`group relative cursor-pointer border overflow-hidden transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${theme.surfaceElevated} ${theme.border} ${theme.cardRadius} ${
+      className={`group relative cursor-pointer border overflow-hidden flex flex-col justify-between transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${theme.surfaceElevated} ${theme.border} ${theme.cardRadius} ${
         isHighlighted
           ? 'ring-2 ring-[#E05A47] shadow-[0_18px_40px_rgba(224,90,71,0.22)] -translate-y-1'
-          : 'hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(11,16,32,0.12)]'
+          : 'hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(11,16,32,0.11)]'
       }`}
     >
-      {/* Fixed 16:10 Aspect Ratio Photo with Blurred Placeholder & Branded Category Fallback */}
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-[#EFE4D6] via-[#E5CFC2] to-[#D9B6A8]">
-        {/* Blurred shimmer placeholder while image loads */}
-        {!imgLoaded && !imgError && (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#F2E7D8] to-[#DFC4B4] animate-pulse" />
-        )}
+      <div>
+        {/* Fixed 16:10 Image with Shimmer & Category Fallback */}
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-[#EFE4D6] via-[#E5CFC2] to-[#D9B6A8]">
+          {!imgLoaded && !imgError && (
+            <div className="absolute inset-0 bg-gradient-to-br from-[#F2E7D8] to-[#DFC4B4] animate-pulse" />
+          )}
 
-        {!imgError && src ? (
-          <img
-            ref={imgRef}
-            src={src}
-            alt={place.name}
-            loading="lazy"
-            decoding="async"
-            onLoad={() => setImgLoaded(true)}
-            onError={() => setImgError(true)}
-            className={`w-full h-full object-cover transition-all duration-300 group-hover:scale-[1.03] ${
-              imgLoaded ? 'opacity-100 blur-0' : 'opacity-100'
-            }`}
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center text-[#FAF5ED]/80 gap-2">
-            {getCategoryIcon(place.category, 'w-9 h-9 text-[#E05A47]')}
-            <span className="text-xs font-mono-tech uppercase tracking-widest opacity-75">
+          {!imgError && src ? (
+            <img
+              ref={imgRef}
+              src={src}
+              alt={place.name}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setImgLoaded(true)}
+              onError={() => setImgError(true)}
+              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center text-[#FAF5ED]/80 gap-2">
+              {getCategoryIcon(place.category, 'w-9 h-9 text-[#E05A47]')}
+              <span className="text-xs font-mono-tech uppercase tracking-widest opacity-75">
+                {place.category.replace('-', ' ')}
+              </span>
+            </div>
+          )}
+
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
+
+          {/* Top badges: Rating + Save button */}
+          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#0B1020]/82 text-[#FAF5ED] backdrop-blur-md">
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+              {place.rating.toFixed(1)}
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              {place.isHiddenGem && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#FAF5ED] text-[#0B1020] shadow-sm">
+                  <Gem className="w-3 h-3 text-[#C026D3]" />
+                  Gem
+                </span>
+              )}
+              {onToggleSave && (
+                <button
+                  type="button"
+                  aria-label={isSaved ? 'Remove from saved places' : 'Save place'}
+                  title={isSaved ? 'Saved' : 'Save place'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSave(place);
+                  }}
+                  className="w-8 h-8 rounded-full bg-[#0B1020]/75 hover:bg-[#0B1020] text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer"
+                >
+                  <Bookmark
+                    className={`w-3.5 h-3.5 ${isSaved ? 'fill-[#E05A47] text-[#E05A47]' : ''}`}
+                  />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom image overlay: Category + Match % */}
+          <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-white text-[11px] font-mono-tech">
+            <span className="px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm uppercase tracking-wide">
               {place.category.replace('-', ' ')}
             </span>
+            <span className="px-2 py-0.5 rounded-full bg-[#E05A47] font-bold">
+              {place.intelligenceScore}% match
+            </span>
           </div>
-        )}
+        </div>
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+        {/* Clean Editorial Body */}
+        <div className="p-4 sm:p-5 space-y-2.5">
+          <div>
+            <h3 className={`text-lg font-bold leading-snug line-clamp-1 ${theme.textPrimary}`}>
+              {place.name}
+            </h3>
+            <p className={`text-xs mt-0.5 flex items-center gap-1 ${theme.textMuted}`}>
+              <MapPin className="w-3.5 h-3.5 text-[#E05A47] shrink-0" />
+              <span className="truncate">{place.neighborhood}</span>
+              <span>·</span>
+              <span className="shrink-0 font-mono-tech">{place.distanceKm} km</span>
+            </p>
+          </div>
 
-        {/* Maximum 2 Badges */}
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#0B1020]/80 text-[#FAF5ED] backdrop-blur-md">
-            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-            {place.rating.toFixed(1)}
-          </span>
+          <p className={`text-sm font-medium leading-snug line-clamp-1 ${theme.accentText}`}>
+            {place.summaryReason}
+          </p>
 
-          {place.isHiddenGem ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#FAF5ED] text-[#0B1020] shadow-sm">
-              <Gem className="w-3 h-3 text-[#C026D3]" />
-              {place.intelligenceScore}% match
-            </span>
-          ) : (
-            <span className="px-2.5 py-1 rounded-full text-xs font-mono-tech font-semibold bg-[#0B1020]/80 text-[#FAF5ED] backdrop-blur-md">
-              {place.intelligenceScore}% match
-            </span>
-          )}
+          {/* Vibe Tags + Weather Suitability */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {place.moods.slice(0, 2).map((m) => (
+              <span
+                key={m}
+                className={`px-2 py-0.5 rounded-full border text-[11px] font-medium capitalize ${theme.border} ${theme.textMuted}`}
+              >
+                {m.replace('-', ' ')}
+              </span>
+            ))}
+            {place.isWeatherIdeal && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
+                <CloudSun className="w-3 h-3" />
+                Weather fit
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Disciplined Card Body: Name, One-Line Reason, Price, Distance (>= 14px AA contrast) */}
-      <div className="p-4 sm:p-5 space-y-2.5">
-        <h3 className={`text-lg font-bold leading-snug line-clamp-1 ${theme.textPrimary}`}>
-          {place.name}
-        </h3>
-
-        <p className={`text-sm font-medium leading-snug line-clamp-1 ${theme.accentText}`}>
-          {place.summaryReason}
-        </p>
-
-        <div className={`pt-2 border-t flex items-center justify-between gap-2 text-sm ${theme.border} ${theme.textMuted}`}>
-          <span className="font-semibold text-[var(--wt-text)] shrink-0">
-            ~{place.currencySymbol}
-            {place.avgCostPerPerson}
-            <span className={`font-normal ${theme.textMuted}`}> / person</span>
-          </span>
-
-          <span
-            title={`${place.distanceKm} km ${place.distanceFromLabel} (${place.travelTimeText})`}
-            className="inline-flex items-center gap-1 font-medium truncate"
-          >
-            <MapPin className="w-3.5 h-3.5 shrink-0 text-[#E05A47]" />
-            <span className="truncate">
-              ~{place.distanceKm} km · {place.distanceFromLabel.replace(/^from /, '')}
-            </span>
-          </span>
-        </div>
+      {/* Consistent Card Footer */}
+      <div className={`mx-4 sm:mx-5 mb-4 pt-3 border-t flex items-center justify-between gap-2 text-sm ${theme.border}`}>
+        <span className="font-bold text-[var(--wt-text)] shrink-0">
+          ~{place.currencySymbol}
+          {place.avgCostPerPerson}
+          <span className={`font-normal text-xs ${theme.textMuted}`}> / person</span>
+        </span>
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--wt-accent-text)] group-hover:translate-x-0.5 transition-transform">
+          View Details
+          <ArrowRight className="w-3.5 h-3.5" />
+        </span>
       </div>
     </article>
   );
