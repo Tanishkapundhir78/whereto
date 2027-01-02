@@ -28,6 +28,7 @@ import { ParsedAssistantIntent, runDecisionAssistant } from '../assistantEngine'
 import { buildCrowdIntelligence } from '../communityEngine';
 import { getAuthenticatedUser } from './authRoutes';
 import { getReliableWeather } from '../weatherService';
+import { fetchRealPlacePhotos } from '../services/placePhotoService';
 
 const crowdReportCooldown = new Map<string, number>();
 
@@ -643,6 +644,18 @@ export function registerExperienceRoutes(
     }
     saveStore(store);
     res.json({ submission: sub });
+  });
+
+  // Real landmark/place photographs from Wikipedia & Wikimedia Commons (key-free, cached 24h)
+  app.get('/api/place-photo', async (req, res) => {
+    const name = String(req.query.name || '').trim();
+    const city = String(req.query.city || '').trim();
+    if (!name) {
+      res.status(400).json({ error: 'Place name is required.' });
+      return;
+    }
+    const photos = await fetchRealPlacePhotos(name, city);
+    res.json({ photos });
   });
 
   // Live road distance & drive-time proxy using public OSRM routing API (never fakes road distance)

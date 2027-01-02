@@ -112,6 +112,14 @@ export interface ScoreBreakdown {
 
 export interface ScoredPlace extends Place {
   intelligenceScore: number;
+  worthItScore?: number;
+  worthItLabel?:
+    | 'Absolutely Worth Visiting'
+    | 'Hidden Gem'
+    | 'Great Experience'
+    | 'Best for Short Visits'
+    | 'Worth Visiting Early Morning';
+  worthItReasons?: string[];
   scoreBreakdown: ScoreBreakdown;
   summaryReason: string;
   matchReasons: string[];

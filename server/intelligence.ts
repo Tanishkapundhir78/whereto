@@ -413,11 +413,47 @@ export function scoreAndFilterPlaces(
       weights: { ...weights },
     };
 
+    // Transparent "WhereTo Worth-It Score" (0-100): evaluates authenticity, quality, value & significance
+    const authPoints = place.isHiddenGem ? 24 : place.source === 'local-verified' ? 22 : 16;
+    const qualityPoints = Math.round(Math.min(1, Math.max(0, (place.rating - 3.0) / 2.0)) * 28);
+    const valuePoints = place.budgetTier === 'pocket' ? 20 : place.budgetTier === 'mid' ? 16 : 12;
+    const culturalPoints =
+      place.category === 'hidden-spot' || place.category === 'gallery' || place.category === 'viewpoint'
+        ? 18
+        : place.category === 'bookstore'
+          ? 16
+          : 13;
+    const contextBonus = (isWeatherIdeal ? 6 : 2) + (distanceKm <= 6 ? 4 : 1);
+    const worthItScore = Math.max(48, Math.min(98, authPoints + qualityPoints + valuePoints + culturalPoints + contextBonus));
+
+    const worthItLabel: ScoredPlace['worthItLabel'] = place.isHiddenGem
+      ? 'Hidden Gem'
+      : worthItScore >= 88
+        ? 'Absolutely Worth Visiting'
+        : place.bestTimes.includes('morning') && !place.bestTimes.includes('night')
+          ? 'Worth Visiting Early Morning'
+          : place.budgetTier === 'pocket'
+            ? 'Best for Short Visits'
+            : 'Great Experience';
+
+    const worthItReasons: string[] = [];
+    if (place.isHiddenGem) worthItReasons.push('High authenticity & lower tourist saturation');
+    if (place.rating >= 4.6) worthItReasons.push(`Strong visitor rating (${place.rating.toFixed(1)}★)`);
+    if (place.budgetTier === 'pocket') worthItReasons.push('High experience-to-price value');
+    if (place.category === 'hidden-spot' || place.category === 'gallery') {
+      worthItReasons.push('Notable cultural / architectural / visual significance');
+    }
+    if (isWeatherIdeal) worthItReasons.push(`Ideal match for current ${criteria.weather || 'weather'}`);
+    if (worthItReasons.length === 0) worthItReasons.push(summaryReason);
+
     return {
       ...place,
       imageUrl: place.imageUrl || place.photoUrl,
       photoUrl: place.imageUrl || place.photoUrl,
       intelligenceScore,
+      worthItScore,
+      worthItLabel,
+      worthItReasons: worthItReasons.slice(0, 4),
       scoreBreakdown,
       summaryReason,
       matchReasons: reasons.slice(0, 4),

@@ -45,6 +45,7 @@ interface Props {
   onToggleOutingStop: (place: ScoredPlace) => void;
   onToggleSavePlace: (place: ScoredPlace) => void;
   onSelectAlternativePlace: (place: ScoredPlace) => void;
+  onPlanMyVisit?: (place: ScoredPlace) => void;
   onRequireAuth: () => void;
 }
 
@@ -82,6 +83,7 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
   onToggleOutingStop,
   onToggleSavePlace,
   onSelectAlternativePlace,
+  onPlanMyVisit,
   onRequireAuth,
 }) => {
   const [people, setPeople] = useState<number>(2);
@@ -100,6 +102,9 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
     durationMinutes: number | null;
     straightLineKm: number;
   } | null>(null);
+  const [wikiPhotos, setWikiPhotos] = useState<
+    Array<{ url: string; title: string; source: string; attributionUrl: string }>
+  >([]);
 
   // Memory Map record form
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -145,6 +150,16 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
         .then((d) => d && setRoadRoute(d))
         .catch(() => {});
     }
+
+    setWikiPhotos([]);
+    fetch(
+      `/api/place-photo?name=${encodeURIComponent(place.name)}&city=${encodeURIComponent(place.city)}`
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { photos?: typeof wikiPhotos } | null) => {
+        if (d?.photos?.length) setWikiPhotos(d.photos);
+      })
+      .catch(() => {});
   }, [place?.id, weather, originCoords?.lat, originCoords?.lng]);
 
   useEffect(() => {
@@ -176,7 +191,7 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
 
   if (!place || !estimate) return null;
 
-  const photoSrc = place.imageUrl || place.photoUrl || '';
+  const photoSrc = wikiPhotos[0]?.url || place.imageUrl || place.photoUrl || '';
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
 
   const submitCrowdCheckIn = async (level: CrowdLevel) => {
@@ -327,10 +342,49 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Story & Navigation */}
+          {/* Story, Navigation & AI Plan My Visit */}
           <div className="space-y-3">
             <p className="text-base leading-relaxed font-medium">{place.tagline}</p>
+
+            {/* Real Wikimedia Commons Gallery (when matched) */}
+            {wikiPhotos.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {wikiPhotos.map((wp) => (
+                    <a
+                      key={wp.url}
+                      href={wp.attributionUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`${wp.title} (${wp.source})`}
+                      className="shrink-0"
+                    >
+                      <img
+                        src={wp.url}
+                        alt={wp.title}
+                        className="w-24 h-16 rounded-xl object-cover border border-black/10 hover:opacity-90"
+                        loading="lazy"
+                      />
+                    </a>
+                  ))}
+                </div>
+                <p className={`text-[10px] font-mono-tech ${theme.textMuted}`}>
+                  Real venue photos via Wikipedia / Wikimedia Commons (click photo for attribution)
+                </p>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2 text-xs">
+              {onPlanMyVisit && (
+                <button
+                  type="button"
+                  onClick={() => onPlanMyVisit(place)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#C97860] hover:bg-[#b4644d] text-white font-bold cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  Plan My Visit (AI)
+                </button>
+              )}
               <a
                 href={mapsUrl}
                 target="_blank"
@@ -354,6 +408,40 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
               </button>
             </div>
           </div>
+
+          {/* WhereTo Worth-It Score */}
+          {typeof place.worthItScore === 'number' && (
+            <div
+              className="p-4 rounded-2xl border space-y-2"
+              style={{ backgroundColor: 'var(--wt-butter)', borderColor: 'var(--wt-butter-border)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-mono-tech uppercase tracking-wider font-bold" style={{ color: 'var(--wt-butter-text)' }}>
+                  WhereTo Worth-It Score
+                </div>
+                <div className="flex items-center gap-2">
+                  {place.worthItLabel && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#26354A] text-[#FAF9F6] text-[10px] font-bold">
+                      {place.worthItLabel}
+                    </span>
+                  )}
+                  <span className="text-lg font-extrabold font-mono-tech" style={{ color: 'var(--wt-butter-text)' }}>
+                    {place.worthItScore}/100
+                  </span>
+                </div>
+              </div>
+              {place.worthItReasons && place.worthItReasons.length > 0 && (
+                <ul className="text-xs space-y-1 list-disc pl-4">
+                  {place.worthItReasons.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-[10px] opacity-75">
+                Transparent estimate from authenticity, quality, value, cultural weight, weather & distance.
+              </p>
+            </div>
+          )}
 
           {memoryOpen && (
             <form onSubmit={submitMemory} className={`p-4 rounded-2xl border space-y-2.5 ${theme.border} ${theme.surface}`}>
@@ -531,7 +619,7 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Plan B: Intelligent Alternatives — Soft Lavender */}
+          {/* Better Alternatives (Looking for something similar?) — Soft Lavender */}
           {planB && planB.alternatives.length > 0 && (
             <div
               className="p-4 rounded-2xl border space-y-2.5"
@@ -539,7 +627,7 @@ export const PlaceDetailDrawer: React.FC<Props> = ({
             >
               <div className="text-xs font-mono-tech uppercase tracking-wider font-bold flex items-center gap-1.5 text-[var(--wt-accent-text)]">
                 <ShieldAlert className="w-4 h-4" />
-                Plan B: Intelligent Alternatives
+                Better Alternatives · Looking for something similar?
               </div>
               <p className={`text-xs ${theme.textMuted}`}>{planB.triggerReason}</p>
               <div className="space-y-2">

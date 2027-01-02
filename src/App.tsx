@@ -19,6 +19,7 @@ import {
   LocateFixed,
   Mail,
   MapPin,
+  Menu,
   MessageSquareHeart,
   Moon,
   Navigation,
@@ -81,6 +82,7 @@ import { WhereToLogo } from './components/WhereToLogo';
 import { AnimatedCityBackground } from './components/AnimatedCityBackground';
 import { StyleMyDayPage } from './components/StyleMyDayPage';
 import { WelcomeFeatureShortcut, WelcomeLandingPage } from './components/WelcomeLandingPage';
+import { ExploreSidebar, SidebarFilterAction } from './components/ExploreSidebar';
 import { fetchOpenMeteoDirect } from './utils/clientWeather';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
@@ -150,6 +152,9 @@ export function App() {
   });
   const [infoPage, setInfoPage] = useState<FooterInfoPage | null>(null);
   const [stylePageOpen, setStylePageOpen] = useState<boolean>(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [sidebarMobileOpen, setSidebarMobileOpen] = useState<boolean>(false);
+  const [activeSidebarId, setActiveSidebarId] = useState<string>('all');
   const [places, setPlaces] = useState<ScoredPlace[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState<boolean>(true);
   const [initialBooting, setInitialBooting] = useState<boolean>(true);
@@ -847,21 +852,32 @@ export function App() {
       {/* Header */}
       <header className={`sticky top-0 z-40 border-b ${theme.surface} ${theme.border}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setSharedOutingView(null);
-              setGroupVoteView(null);
-              setInfoPage(null);
-              setStylePageOpen(false);
-              setViewMode('list');
-              window.history.replaceState({}, '', '/');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="flex items-center gap-2 text-left cursor-pointer"
-          >
-            <WhereToLogo tone={colorMode === 'dark' ? 'dark' : 'light'} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSidebarMobileOpen(true)}
+              aria-label="Open category sidebar"
+              className={`md:hidden p-2 rounded-full border cursor-pointer ${theme.border}`}
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSharedOutingView(null);
+                setGroupVoteView(null);
+                setInfoPage(null);
+                setStylePageOpen(false);
+                setViewMode('list');
+                setActiveSidebarId('all');
+                window.history.replaceState({}, '', '/');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="flex items-center gap-2 text-left cursor-pointer"
+            >
+              <WhereToLogo tone={colorMode === 'dark' ? 'dark' : 'light'} />
+            </button>
+          </div>
 
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1 text-xs font-bold">
             <button
@@ -1187,7 +1203,33 @@ export function App() {
           />
         </main>
       ) : (
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        <div className="flex items-start w-full">
+          <ExploreSidebar
+            collapsed={sidebarCollapsed}
+            mobileOpen={sidebarMobileOpen}
+            activeId={activeSidebarId}
+            theme={theme}
+            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+            onCloseMobile={() => setSidebarMobileOpen(false)}
+            onSelect={(action: SidebarFilterAction) => {
+              setActiveSidebarId(action.id);
+              setInfoPage(null);
+              if (action.focusMode === 'style') {
+                setStylePageOpen(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+              }
+              setStylePageOpen(false);
+              if (action.category !== undefined) setCategory(action.category);
+              if (action.mood !== undefined) setMood(action.mood);
+              if (action.hiddenGemsOnly !== undefined) setHiddenGemsOnly(action.hiddenGemsOnly);
+              if (action.budgetTier !== undefined) setBudgetTier(action.budgetTier);
+              if (action.searchQuery !== undefined) setSearchQuery(action.searchQuery);
+              if (action.focusMode) setViewMode(action.focusMode);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+          <main className="flex-1 min-w-0 max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
           {/* Refined Editorial Hero: "Your next experience starts here." */}
           <section className={`rounded-[var(--wt-radius-panel)] border p-6 sm:p-8 space-y-6 ${theme.surface} ${theme.border}`}>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1773,6 +1815,7 @@ export function App() {
             }}
           />
         </main>
+        </div>
       )}
 
       {/* Mobile-First Thumb-Reachable Bottom Action Bar */}
@@ -1847,6 +1890,11 @@ export function App() {
         onToggleOutingStop={toggleOutingStop}
         onToggleSavePlace={handleToggleSavePlace}
         onSelectAlternativePlace={openPlaceWithTracking}
+        onPlanMyVisit={(p) => {
+          setSelectedPlace(null);
+          setAssistantInitialQuery(`Plan a practical visit to ${p.name} in ${p.city} including nearby food and best timing.`);
+          setAssistantOpen(true);
+        }}
         onRequireAuth={() => {
           setAuthInitialMode('signup');
           setAuthModalOpen(true);

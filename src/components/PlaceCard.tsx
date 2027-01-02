@@ -192,16 +192,16 @@ export const PlaceCard: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Bottom image overlay: Category + Match % */}
+          {/* Bottom image overlay: Category + Worth-It Score */}
           <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-[11px] font-mono-tech">
             <span
               className="px-2.5 py-0.5 rounded-full uppercase tracking-wide font-bold shadow-sm"
               style={{ backgroundColor: catTone.bg, color: catTone.text }}
             >
-              {place.category.replace('-', ' ')}
+              {place.worthItLabel || place.category.replace('-', ' ')}
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-[#26354A] text-[#FAF9F6] font-bold">
-              {place.intelligenceScore}% match
+              {place.worthItScore ?? place.intelligenceScore}/100 Worth-It
             </span>
           </div>
         </div>
