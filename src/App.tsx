@@ -83,6 +83,7 @@ import { AnimatedCityBackground } from './components/AnimatedCityBackground';
 import { StyleMyDayPage } from './components/StyleMyDayPage';
 import { WelcomeFeatureShortcut, WelcomeLandingPage } from './components/WelcomeLandingPage';
 import { ExploreSidebar, SidebarFilterAction } from './components/ExploreSidebar';
+import { DiscoveryIntentCard, WhatsThePlanSection } from './components/WhatsThePlanSection';
 import { fetchOpenMeteoDirect } from './utils/clientWeather';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
@@ -155,6 +156,7 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [sidebarMobileOpen, setSidebarMobileOpen] = useState<boolean>(false);
   const [activeSidebarId, setActiveSidebarId] = useState<string>('all');
+  const [energySlider, setEnergySlider] = useState<number>(50);
   const [places, setPlaces] = useState<ScoredPlace[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState<boolean>(true);
   const [initialBooting, setInitialBooting] = useState<boolean>(true);
@@ -1478,6 +1480,42 @@ export function App() {
             </div>
           </section>
 
+          {/* Interactive "What's the plan today?" photo-card discovery */}
+          <WhatsThePlanSection
+            cityName={currentCity.name}
+            energySlider={energySlider}
+            activeBudget={budgetTier}
+            theme={theme}
+            onChangeEnergy={(val) => {
+              setEnergySlider(val);
+              if (val < 30) setMood('cozy');
+              else if (val > 72) setMood('thrill');
+              else setMood('any');
+            }}
+            onSelectBudgetCard={(tier) => setBudgetTier(tier)}
+            onPickCard={(card: DiscoveryIntentCard) => {
+              if (card.apply.surprise) {
+                handleSurpriseMe();
+                return;
+              }
+              if (card.apply.openEvening) {
+                setEveningModalOpen(true);
+                return;
+              }
+              if (card.apply.focusMap) {
+                setViewMode('map');
+                return;
+              }
+              if (card.apply.mood !== undefined) setMood(card.apply.mood);
+              if (card.apply.category !== undefined) setCategory(card.apply.category);
+              if (card.apply.budgetTier !== undefined) setBudgetTier(card.apply.budgetTier);
+              if (card.apply.hiddenGemsOnly !== undefined) setHiddenGemsOnly(card.apply.hiddenGemsOnly);
+              if (card.apply.searchQuery !== undefined) setSearchQuery(card.apply.searchQuery);
+              setViewMode('list');
+              document.getElementById('wt-results-heading')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
+
           {/* Ranking Shift Banner — Powder Blue */}
           <div
             className="px-4 py-3 rounded-2xl border flex items-center gap-2.5 text-sm shadow-xs"
@@ -1584,7 +1622,7 @@ export function App() {
           {/* View Mode Toggle: Galaxy View | Map View | List View */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold">
+              <h2 id="wt-results-heading" className="text-xl font-bold">
                 {places.length} curated {places.length === 1 ? 'place' : 'places'} in {currentCity.name}
               </h2>
               {mood !== 'any' && (

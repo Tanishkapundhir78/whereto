@@ -1,6 +1,7 @@
 import { CityMeta, Place, ThemeKey } from '../shared/types';
 import { GEO_DIRECTORY } from './geoDirectory';
 import { REAL_INDIAN_PLACES } from './realIndianPlaces';
+import { JAIPUR_HISTORICAL_PLACES } from './historicalJaipur';
 
 function slugify(name: string): string {
   return name
@@ -68,10 +69,10 @@ export function buildAllGeoCitiesAndPlaces(
     }
   }
 
-  // Merge real seed places + real Indian city places, deduplicating by city + name
+  // Merge historical monuments + real seed places + real Indian city places, deduplicating by city + name
   const combined: Place[] = [];
   const seen = new Set<string>();
-  for (const p of [...existingPlaces, ...REAL_INDIAN_PLACES]) {
+  for (const p of [...JAIPUR_HISTORICAL_PLACES, ...existingPlaces, ...REAL_INDIAN_PLACES]) {
     const key = `${p.citySlug}::${p.name.trim().toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);

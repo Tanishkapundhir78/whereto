@@ -40,7 +40,7 @@ export interface StoreSchema {
   lastAutoDiscoveryAt: string;
 }
 
-const CURRENT_SCHEMA_VERSION = 7;
+const CURRENT_SCHEMA_VERSION = 8;
 const DATA_DIR = process.env.DATA_DIR?.trim() || path.join(process.cwd(), 'server', 'data');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
 

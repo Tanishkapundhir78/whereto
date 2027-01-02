@@ -57,18 +57,18 @@ const EXPLORE_ITEMS: Array<SidebarFilterAction & { icon: React.ReactNode }> = [
 ];
 
 const CATEGORY_ITEMS: Array<SidebarFilterAction & { icon: React.ReactNode }> = [
-  { id: 'cat-history', label: 'Historical Places', category: 'hidden-spot', searchQuery: '', focusMode: 'list', icon: <Landmark className="w-4 h-4" /> },
-  { id: 'cat-cafes', label: 'Cafés & Coffee', category: 'cafe', focusMode: 'list', icon: <Coffee className="w-4 h-4" /> },
-  { id: 'cat-restaurants', label: 'Restaurants', category: 'eatery', focusMode: 'list', icon: <Utensils className="w-4 h-4" /> },
-  { id: 'cat-parks', label: 'Parks & Gardens', category: 'viewpoint', searchQuery: 'park', focusMode: 'list', icon: <Trees className="w-4 h-4" /> },
-  { id: 'cat-shopping', label: 'Shopping & Markets', category: 'any', searchQuery: 'market', focusMode: 'list', icon: <ShoppingBag className="w-4 h-4" /> },
-  { id: 'cat-museums', label: 'Museums & Galleries', category: 'gallery', focusMode: 'list', icon: <Palette className="w-4 h-4" /> },
-  { id: 'cat-religious', label: 'Religious Places', category: 'any', searchQuery: 'temple', focusMode: 'list', icon: <Sparkles className="w-4 h-4" /> },
-  { id: 'cat-adventure', label: 'Adventure & Outdoor', mood: 'thrill', focusMode: 'list', icon: <Mountain className="w-4 h-4" /> },
-  { id: 'cat-viewpoints', label: 'Scenic Viewpoints', category: 'viewpoint', searchQuery: '', focusMode: 'list', icon: <Camera className="w-4 h-4" /> },
-  { id: 'cat-cultural', label: 'Cultural Experiences', mood: 'artsy', focusMode: 'list', icon: <BookOpen className="w-4 h-4" /> },
-  { id: 'cat-entertainment', label: 'Evening & Nightlife', category: 'nightlife', focusMode: 'list', icon: <Wine className="w-4 h-4" /> },
-  { id: 'cat-aesthetic', label: 'Aesthetic Places', mood: 'main-character', focusMode: 'list', icon: <Sparkles className="w-4 h-4" /> },
+  { id: 'cat-history', label: 'Historical Places', category: 'any', mood: 'any', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: 'historical', focusMode: 'list', icon: <Landmark className="w-4 h-4" /> },
+  { id: 'cat-cafes', label: 'Cafés & Coffee', category: 'cafe', mood: 'any', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Coffee className="w-4 h-4" /> },
+  { id: 'cat-restaurants', label: 'Restaurants', category: 'eatery', mood: 'any', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Utensils className="w-4 h-4" /> },
+  { id: 'cat-parks', label: 'Parks & Gardens', category: 'viewpoint', mood: 'any', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Trees className="w-4 h-4" /> },
+  { id: 'cat-shopping', label: 'Shopping & Markets', category: 'any', mood: 'any', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: 'old city', focusMode: 'list', icon: <ShoppingBag className="w-4 h-4" /> },
+  { id: 'cat-museums', label: 'Museums & Galleries', category: 'gallery', mood: 'any', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Palette className="w-4 h-4" /> },
+  { id: 'cat-religious', label: 'Heritage & Culture', category: 'any', mood: 'artsy', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Sparkles className="w-4 h-4" /> },
+  { id: 'cat-adventure', label: 'Adventure & Outdoor', category: 'any', mood: 'thrill', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Mountain className="w-4 h-4" /> },
+  { id: 'cat-viewpoints', label: 'Scenic Viewpoints', category: 'viewpoint', mood: 'any', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Camera className="w-4 h-4" /> },
+  { id: 'cat-cultural', label: 'Cultural Experiences', category: 'any', mood: 'artsy', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <BookOpen className="w-4 h-4" /> },
+  { id: 'cat-entertainment', label: 'Evening & Nightlife', category: 'nightlife', mood: 'any', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Wine className="w-4 h-4" /> },
+  { id: 'cat-aesthetic', label: 'Aesthetic Places', category: 'any', mood: 'main-character', budgetTier: 'any', hiddenGemsOnly: false, searchQuery: '', focusMode: 'list', icon: <Sparkles className="w-4 h-4" /> },
 ];
 
 const SMART_ITEMS: Array<SidebarFilterAction & { icon: React.ReactNode }> = [
