@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import confetti from 'canvas-confetti';
 import {
   AlertCircle,
+  Award,
   BadgeCheck,
   Bot,
   Camera,
@@ -28,6 +29,7 @@ import {
   Radio,
   RefreshCw,
   Route,
+  Scale,
   Search,
   Share2,
   SlidersHorizontal,
@@ -84,6 +86,8 @@ import { StyleMyDayPage } from './components/StyleMyDayPage';
 import { WelcomeFeatureShortcut, WelcomeLandingPage } from './components/WelcomeLandingPage';
 import { ExploreSidebar, SidebarFilterAction } from './components/ExploreSidebar';
 import { DiscoveryIntentCard, WhatsThePlanSection } from './components/WhatsThePlanSection';
+import { ComparePlacesModal } from './components/ComparePlacesModal';
+import { WorthItVerdictModal } from './components/WorthItVerdictModal';
 import { fetchOpenMeteoDirect } from './utils/clientWeather';
 
 function detectCurrentTimeOfDay(): TimeOfDay {
@@ -157,6 +161,8 @@ export function App() {
   const [sidebarMobileOpen, setSidebarMobileOpen] = useState<boolean>(false);
   const [activeSidebarId, setActiveSidebarId] = useState<string>('all');
   const [energySlider, setEnergySlider] = useState<number>(50);
+  const [compareOpen, setCompareOpen] = useState<boolean>(false);
+  const [worthItOpen, setWorthItOpen] = useState<boolean>(false);
   const [places, setPlaces] = useState<ScoredPlace[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState<boolean>(true);
   const [initialBooting, setInitialBooting] = useState<boolean>(true);
@@ -1477,6 +1483,34 @@ export function App() {
                 <BadgeCheck className="w-3.5 h-3.5" />
                 Verify Local Spot
               </button>
+
+              <button
+                type="button"
+                onClick={() => setWorthItOpen(true)}
+                style={{
+                  backgroundColor: 'var(--wt-butter)',
+                  borderColor: 'var(--wt-butter-border)',
+                  color: 'var(--wt-butter-text)',
+                }}
+                className="px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+              >
+                <Award className="w-3.5 h-3.5" />
+                Is It Worth It?
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCompareOpen(true)}
+                style={{
+                  backgroundColor: 'var(--wt-lavender)',
+                  borderColor: 'var(--wt-lavender-border)',
+                  color: 'var(--wt-lavender-text)',
+                }}
+                className="px-3.5 py-1.5 rounded-full border font-semibold text-xs flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+              >
+                <Scale className="w-3.5 h-3.5" />
+                Compare Spots
+              </button>
             </div>
           </section>
 
@@ -2110,6 +2144,24 @@ export function App() {
         user={user}
         theme={theme}
         onClose={() => setSupportModalOpen(false)}
+      />
+
+      <ComparePlacesModal
+        isOpen={compareOpen}
+        cityName={currentCity.name}
+        places={places}
+        theme={theme}
+        onClose={() => setCompareOpen(false)}
+        onSelectPlace={openPlaceWithTracking}
+      />
+
+      <WorthItVerdictModal
+        isOpen={worthItOpen}
+        cityName={currentCity.name}
+        places={places}
+        theme={theme}
+        onClose={() => setWorthItOpen(false)}
+        onSelectPlace={openPlaceWithTracking}
       />
       </div>
     </div>
